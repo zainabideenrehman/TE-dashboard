@@ -38,3 +38,11 @@ Create an extensible, read-only agency operations dashboard that reads existing 
 - Provide README: local setup, Google Cloud service account sharing, GOOGLE_APPLICATION_CREDENTIALS vs ADC for local dev, production Cloud Run identity, source registry storage, limitations and deployment checklist.
 - .env.example must contain no secrets.
 - Before milestone complete run lint, typecheck, tests and fix failures.
+
+## Source control and VPS delivery
+- The deployment branch is `feature/integrations-apply-workflow`. Keep implementation work on that branch unless the user requests another; do not merge to main, force-push or reset a checkout without explicit approval.
+- For authorized implementation milestones, review the changes, run lint/typecheck/tests, scan staged source with `node scripts/check-source.mjs --staged`, commit and push the completed work. Preserve unrelated edits and never stage credentials or runtime data. Read-only questions/reviews do not authorize commits or deployments.
+- GitHub is the source of application code. The dashboard-specific VPS timer fast-forwards the same branch, builds/tests an exact Git worktree and deploys only this application's container. Do not upload development working-tree snapshots, use rsync for source, or edit live server source. A developer computer must not be part of runtime or routine deployment.
+- Before reporting delivery complete, verify that the GitHub branch tip, VPS checkout, recorded deployed commit and running image revision agree, and that health/authenticated smoke checks passed. An active writer can defer deployment; do not cancel it to force an update. Report actual deployment failures rather than calling an unverified push complete.
+- Private environment/configuration, source mappings, chat data, proposals/versions, attachments and official CLI sign-in remain outside Git in persistent VPS state. Never copy or inspect CLI OAuth caches. CLI owner sign-in and infrastructure/secret changes remain separate operator actions.
+- Follow [DEPLOYMENT_WORKFLOW.md](DEPLOYMENT_WORKFLOW.md) for the current layout, automatic updater, rollback and cross-computer development process. Keep other VPS projects, PM2 services, Nginx sites and data volumes untouched. Do not stop the dashboard or change infrastructure for a read-only request.
