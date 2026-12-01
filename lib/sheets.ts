@@ -10,14 +10,14 @@ import {
 } from "./formatting";
 
 export interface SheetsClient {
-  projectCatalogGrid?(id: string, tab: string): Promise<Grid>;
+  projectCatalogGrid?(id: string, tab: string, freshTab?: TabMetadata): Promise<Grid>;
   profileLinks?(
     id: string,
     tab: string,
     columns: number[],
   ): Promise<ProfileLinkCells>;
   tabs(id: string): Promise<TabMetadata[]>;
-  grid(id: string, tab: string, firstRow?: number, lastColumn?: number): Promise<Grid>;
+  grid(id: string, tab: string, firstRow?: number, lastColumn?: number, freshTab?: TabMetadata): Promise<Grid>;
   nameFormatting?(
     id: string,
     tab: string,
@@ -153,10 +153,11 @@ export function createGoogleClient(
         throw connectionError(e);
       }
     },
-    async projectCatalogGrid(id, tab) {
+    async projectCatalogGrid(id, tab, freshTab) {
       allowedTab(tab);
       try {
-        const metadata = (await this.tabs(id)).find(item => item.name === tab);
+        if (freshTab && freshTab.name !== tab) throw Error("Fresh tab metadata does not match the selected catalog.");
+        const metadata = freshTab || (await this.tabs(id)).find(item => item.name === tab);
         if (!metadata || (metadata.rowCount || 0) > 3000 || (metadata.columnCount || 0) > 52) throw Error("Project catalog is missing or exceeds the reviewed 3000-row/52-column bounds.");
         const service = await api(), quoted = `'${tab.replaceAll("'", "''")}'`;
         // Read labels only first. Credential columns are NEVER included in body
@@ -337,12 +338,13 @@ export function createGoogleClient(
         throw connectionError(error);
       }
     },
-    async grid(id, tab, firstRow = 1, lastColumn) {
+    async grid(id, tab, firstRow = 1, lastColumn, freshTab) {
       allowedTab(tab);
       if (!Number.isInteger(firstRow) || firstRow < 1 || firstRow > 3000)
         throw Error("Invalid first data row.");
       try {
-        const metadata = (await this.tabs(id)).find((t) => t.name === tab);
+        if (freshTab && freshTab.name !== tab) throw Error("Fresh tab metadata does not match the selected source.");
+        const metadata = freshTab || (await this.tabs(id)).find((t) => t.name === tab);
         if (!metadata)
           throw Error(
             "Selected tab is missing, excluded, or no longer a grid tab. Inspect the source again.",

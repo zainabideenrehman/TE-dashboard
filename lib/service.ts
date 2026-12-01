@@ -208,9 +208,11 @@ async function readSourceGrid(source: Source, deps: Dependencies, mapping = sour
     );
   if (source.dataType === "project-catalog") {
     if (!mapping.projectCatalog || !deps.client.projectCatalogGrid) throw Error("This adapter/mapping cannot safely read project catalogs. No body cells were read.");
-    return deps.client.projectCatalogGrid(source.spreadsheetId, source.tabName);
+    return deps.client.projectCatalogGrid(source.spreadsheetId, source.tabName, tab);
   }
-  return deps.client.grid(source.spreadsheetId, source.tabName, source.dataType === "attendance" ? mapping.attendance?.firstRow : undefined, source.dataType === "upwork-bd" ? mapping.upwork?.knowledge === "keywords" ? 19 : mapping.upwork?.knowledge === "relevant-jobs" ? 59 : mapping.upwork?.appliedJobs ? 47 : undefined : undefined);
+  // Reuse the metadata just read and identity-checked in this operation. This
+  // is not a cross-request cache: inspection and refresh still read fresh tabs.
+  return deps.client.grid(source.spreadsheetId, source.tabName, source.dataType === "attendance" ? mapping.attendance?.firstRow : undefined, source.dataType === "upwork-bd" ? mapping.upwork?.knowledge === "keywords" ? 19 : mapping.upwork?.knowledge === "relevant-jobs" ? 59 : mapping.upwork?.appliedJobs ? 47 : undefined : undefined, tab);
 }
 async function readNameFormatting(
   grid: Grid,

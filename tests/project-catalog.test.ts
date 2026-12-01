@@ -26,10 +26,10 @@ test("catalog parser consumes only approved fields, preserves links, rows and st
 
 test("safe Sheets adapter reads labels first and never requests credential body ranges, including smart chips", async () => {
   const requests: string[][] = [];
-  let moved = false;
+  let moved = false, metadataReads = 0;
   const api: GoogleReadApi = { spreadsheets: {
     async get(params) {
-      if (!params.ranges) return { data: { sheets: [{ properties: { sheetId: 1, title: "Updated Demos", sheetType: "GRID", gridProperties: { rowCount: 3, columnCount: 8 } } }] } };
+      if (!params.ranges) { metadataReads++; return { data: { sheets: [{ properties: { sheetId: 1, title: "Updated Demos", sheetType: "GRID", gridProperties: { rowCount: 3, columnCount: 8 } } }] } }; }
       requests.push(params.ranges);
       assert.deepEqual(params.ranges, ["'Updated Demos'!A1:A3", "'Updated Demos'!D1:D3", "'Updated Demos'!E1:E3", "'Updated Demos'!F1:F3", "'Updated Demos'!G1:G3"]);
       return { data: { sheets: [{ properties: { sheetId: 1, title: "Updated Demos" }, data: [0, 3, 4, 5, 6].map(column => ({ startRow: 0, startColumn: column, rowData: [{ values: [{ formattedValue: moved && column === 3 ? "Password" : header[column] }] }, { values: [{ formattedValue: grid()[1][column], ...(column === 4 ? { chipRuns: [{ chip: { richLinkProperties: { uri: "https://docs.google.com/document/d/syntheticDocABC/edit" } } }] } : {}) }] }] })) }] } };
@@ -40,9 +40,24 @@ test("safe Sheets adapter reads labels first and never requests credential body 
   assert.equal(requests.length, 1);
   assert.doesNotMatch(JSON.stringify(safe), /must-not-read|Password|Login|Access/);
   assert.match(safe[1][4], /syntheticDocABC/);
+  const fresh = (await client.tabs(id))[0], readsBefore = metadataReads;
+  await client.projectCatalogGrid!(id, "Updated Demos", fresh);
+  assert.equal(metadataReads, readsBefore, "Reuse only this operation's fresh identity-checked metadata; no duplicate metadata request");
+  await assert.rejects(client.projectCatalogGrid!(id, "Updated Demos", { ...fresh, name: "Different tab" }), /does not match/);
   moved = true;
   await assert.rejects(client.projectCatalogGrid!(id, "Updated Demos"), /columns moved/);
   await assert.rejects(client.projectCatalogGrid!(id, "Credentials"), /excluded/);
+});
+
+test("ordinary bounded reads reuse freshly inspected metadata without bypassing bounds", async () => {
+  let metadataReads = 0, bodyReads = 0;
+  const api: GoogleReadApi = { spreadsheets: { async get() { metadataReads++; return { data: { sheets: [{ properties: { sheetId: 1, title: "Employees", sheetType: "GRID", gridProperties: { rowCount: 3, columnCount: 5 } } }] } }; }, values: { async get() { bodyReads++; return { data: { values: [["Employee ID", "Name"], ["synthetic", "Demo Person"]] } }; } } } };
+  const client = createGoogleClient(async () => api), fresh = (await client.tabs(id))[0];
+  await client.grid(id, "Employees", undefined, undefined, fresh);
+  assert.equal(metadataReads, 1); assert.equal(bodyReads, 1);
+  await assert.rejects(client.grid(id, "Employees", undefined, undefined, { ...fresh, columnCount: 100 }), /52 columns/);
+  await assert.rejects(client.grid(id, "Employees", undefined, undefined, { ...fresh, name: "Wrong" }), /does not match/);
+  assert.equal(bodyReads, 1, "Identity and allocation guards still run before reading body cells");
 });
 
 test("project source requires inspect/preview/publish, refreshes read-only and retains last-good on failure", async () => {
