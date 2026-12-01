@@ -23,14 +23,16 @@ try {
   await check("/api/dashboard", 401);
   await check("/api/chat/status", 401);
   await check("/api/integrations/routines", 401);
+  await check("/api/project-catalog", 401);
   await check("/api/mcp", 401, false, "POST");
   const routines = await (await check("/api/integrations/routines", 200, true)).json();
   const cli = await (await check("/api/chat/status", 200, true)).json();
   await check("/api/chat/conversations", 200, true);
   const dashboard = await (await check("/api/dashboard", 200, true)).json();
+  const catalog = await (await check("/api/project-catalog", 200, true)).json();
   const sources = dashboard.sources || [];
   const jobs = (routines.summaries || []).flatMap(summary => summary.jobs);
-  console.log(JSON.stringify({ checks, mode: dashboard.mode, sources: sources.length, sourceErrors: sources.filter(source => source.error).map(source => ({ sourceId: source.sourceId, error: source.error })), relevantJobs: sources.flatMap(source => source.data?.upworkKnowledge || []).filter(record => record.kind === "relevant-jobs").length, savedDrafts: jobs.filter(job => job.hasResult).length, cli: (cli.statuses || []).map(status => ({ model: status.model, installed: status.installed, loggedIn: status.loggedIn })) }, null, 2));
+  console.log(JSON.stringify({ checks, mode: dashboard.mode, sources: sources.length, sourceErrors: sources.filter(source => source.error).map(source => ({ sourceId: source.sourceId, error: source.error })), relevantJobs: sources.flatMap(source => source.data?.upworkKnowledge || []).filter(record => record.kind === "relevant-jobs").length, savedDrafts: jobs.filter(job => job.hasResult).length, projectCatalog: { projects: catalog.projects.length, withCaseStudies: catalog.projects.filter(project => project.caseStudyUrls.length || project.technicalCaseStudyUrls.length).length, withDemos: catalog.projects.filter(project => project.demoUrls.length).length }, cli: (cli.statuses || []).map(status => ({ model: status.model, installed: status.installed, loggedIn: status.loggedIn })) }, null, 2));
   if (sources.some(source => source.error)) process.exitCode = 1;
 } catch (error) {
   // Never include full response bodies or environment/configuration in errors.

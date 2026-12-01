@@ -2,6 +2,7 @@ import type { UpworkKnowledgeRecord } from "./domain";
 import { listRoutines, proposalKnowledgeRoot, readRoutineFiles, safeProposalSegment, writeRoutineFiles, type RoutineFile } from "./proposal-storage";
 import type { ProposalProfile, ProposalStatus, RoutineJob, RoutineSummary } from "./proposal-workflow";
 import { relevantFields, upworkJobKey } from "./upwork-knowledge";
+import { validateProjectSelection, type ProjectSelection } from "./project-catalog";
 
 export type { ProposalProfile } from "./proposal-workflow";
 
@@ -104,6 +105,7 @@ export function summarizeRoutine(routine: string, files: RoutineFile[]): Routine
       updatedAt: text(job.updatedAt) || undefined, record,
       attempts: Number.isInteger(job.attempts) ? Number(job.attempts) : undefined,
       lastAttemptAt: text(job.lastAttemptAt) || undefined,
+      ...(job.projectSelection ? { projectSelection: validateProjectSelection(job.projectSelection) } : {}),
     };
   });
   return { routine, profile: isProposalProfile(metadata.profile) ? metadata.profile : /hassan/i.test(routine) ? "HASSAN" : "ZAIN", createdAt: text(metadata.createdAt) || undefined, jobs };
@@ -142,7 +144,7 @@ function safeName(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 70) || "job";
 }
 
-export async function createProposalRoutine(records: UpworkKnowledgeRecord[], profile: ProposalProfile) {
+export async function createProposalRoutine(records: UpworkKnowledgeRecord[], profile: ProposalProfile, projectSelections: Record<string, ProjectSelection> = {}) {
   if (!isProposalProfile(profile)) throw new ProposalWorkflowError("A valid submission profile is required.");
   if (!Array.isArray(records) || !records.length || records.length > 25) throw new ProposalWorkflowError("Select between 1 and 25 relevant jobs per routine.");
   if (!records.every(isProposalRecord)) throw new ProposalWorkflowError("Each selection must be a relevant job with an ID, title, string fields, and source row.");
@@ -164,7 +166,7 @@ export async function createProposalRoutine(records: UpworkKnowledgeRecord[], pr
   const folderName = `${stamp}_${profile.toLowerCase()}_${crypto.randomUUID().slice(0, 8)}_routine`;
   const jobs = records.map((record, index) => {
     const jobFile = `${String(index + 1).padStart(2, "0")}_${safeName(record.fields["Job Title"])}.md`;
-    return { index: index + 1, recordId: record.recordId, jobId: record.fields["Job ID"] || "", jobUrl: record.fields["Job URL"] || undefined, title: record.fields["Job Title"], source: record.source, record, jobFile, resultFile: jobFile.replace(/\.md$/, ".result.md"), status: "queued", attempts: 0, updatedAt: now.toISOString() };
+    return { index: index + 1, recordId: record.recordId, jobId: record.fields["Job ID"] || "", jobUrl: record.fields["Job URL"] || undefined, title: record.fields["Job Title"], source: record.source, record, jobFile, resultFile: jobFile.replace(/\.md$/, ".result.md"), status: "queued", attempts: 0, updatedAt: now.toISOString(), projectSelection: validateProjectSelection(Object.hasOwn(projectSelections, record.recordId) ? projectSelections[record.recordId] : undefined) };
   });
   const files = [{ name: "routine.json", content: JSON.stringify({ version: 2, createdAt: now.toISOString(), profile, status: "queued", provider: "pending", jobs }, null, 2) }, ...records.map((record, index) => {
     const title = record.fields["Job Title"] || "Untitled job";

@@ -4,6 +4,8 @@
 
 Proposal drafting, selected case-study evidence, limitations and job-linked revision chat are documented in [Proposal workflow](PROPOSAL_WORKFLOW.md). These are on-demand actions; ordinary dashboard reads do not call AI or write source Sheets.
 
+The read-only project/demo Sheet, linked Drive case studies, and per-job Automatic / Choose projects controls are documented in [Project catalog](PROJECT_CATALOG.md). Access/Login/Password columns are excluded from body reads.
+
 A read-only agency operations dashboard built with Next.js App Router, TypeScript, Tailwind CSS and a shadcn-style Radix button. The local demo needs no Google account, credentials, production sheet exports, AI service or database.
 
 codex --sandbox workspace-write --ask-for-approval on-request

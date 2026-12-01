@@ -65,6 +65,7 @@ export type UpworkMapping = {
   stageMap: Record<string, UpworkStage>;
 };
 export type Mapping = {
+  projectCatalog?: { version: 1 };
   upwork?: UpworkMapping;
   attendance?: {
     mode: "text";
@@ -113,6 +114,7 @@ export type Inspection = {
   nameFormatting?: import("./formatting").NameFormatting;
 };
 export type Parsed = {
+  projectCatalog?: import("./project-catalog").ProjectCatalogEntry[];
   upworkReport?: import("./upwork-reports").ReportRow[];
   upworkKnowledge?: UpworkKnowledgeRecord[];
   upwork?: UpworkProposal[];
@@ -134,7 +136,7 @@ export type Source = {
   tabId: number;
   tabName: string;
   displayName: string;
-  dataType: "employees" | "attendance" | "upwork-bd";
+  dataType: "employees" | "attendance" | "upwork-bd" | "project-catalog";
   parser: "headers-v1";
   version: number;
   mapping: Mapping;

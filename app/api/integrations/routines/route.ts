@@ -6,6 +6,8 @@ import { serializeProposalResult } from "@/lib/proposal-workflow";
 import { localExecutionSummary } from "@/lib/proposal-execution";
 import { addVersion, draftFingerprint, preserveCurrentVersion, readProposalHistory, writeProposalHistory } from "@/lib/proposal-history";
 import { parseProposalResult } from "@/lib/proposal-workflow";
+import { validateProjectSelection, type ProjectSelection } from "@/lib/project-catalog";
+import { readProjectCatalog } from "@/lib/project-catalog-service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,7 +42,20 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     if (body?.action === "import-hosted") return NextResponse.json(await withRoutineLock("__create", importHostedRoutines));
     const records = Array.isArray(body?.records) ? body.records : [];
-    return NextResponse.json(await createProposalRoutine(records, body?.profile));
+    const selections: Record<string, ProjectSelection> = Object.create(null);
+    if (body.projectSelections !== undefined) {
+      if (!body.projectSelections || typeof body.projectSelections !== "object" || Array.isArray(body.projectSelections) || Object.keys(body.projectSelections).length > 25) throw new ProposalWorkflowError("Invalid per-job project choices.");
+      for (const [id, choice] of Object.entries(body.projectSelections)) {
+        if (!records.some((record: { recordId?: unknown } | null) => record?.recordId === id)) throw new ProposalWorkflowError("Project choices must belong to a selected job.");
+        selections[id] = validateProjectSelection(choice);
+      }
+      const manualIds = Object.values(selections).flatMap(choice => choice.projectIds);
+      if (manualIds.length) {
+        const catalog = await readProjectCatalog();
+        if (manualIds.some(id => !catalog.projects.some(project => project.projectId === id))) throw new ProposalWorkflowError("A selected project is not in the approved catalog. Refresh project choices.");
+      }
+    }
+    return NextResponse.json(await createProposalRoutine(records, body?.profile, selections));
   } catch (error) { return failure(error); }
 }
 

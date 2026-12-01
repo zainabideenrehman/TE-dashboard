@@ -17,6 +17,7 @@ export type RoutineJob = {
   record?: UpworkKnowledgeRecord;
   attempts?: number;
   lastAttemptAt?: string;
+  projectSelection?: import("./project-catalog").ProjectSelection;
   execution?: { state: "not-started" | "waiting" | "running" | "interrupted"; routineActive: boolean; startedAt?: string };
 };
 

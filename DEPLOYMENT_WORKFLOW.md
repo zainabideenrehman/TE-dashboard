@@ -114,4 +114,4 @@ Only these two dashboard-specific units are installed. Code updates to `update.s
 
 ## Next stage
 
-After this consolidation is verified, supply the approved project/case-study/demo/video catalog Sheet. Its mapping and the revised proposal-writing workflow are a separate milestone. Source business records remain in Sheets; proposals and their revisions remain private VPS state, not Git history.
+The project/case-study/demo catalog is now a supported source type. See [catalog setup and evidence selection](PROJECT_CATALOG.md). Code deployment and explicit source registration remain separate actions: a Git update never replaces private registry state. Source business records remain in Sheets; proposals and their revisions remain private VPS state, not Git history.

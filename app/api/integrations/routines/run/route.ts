@@ -6,6 +6,7 @@ import { parseProposalResult } from "@/lib/proposal-workflow";
 import { activeProposalRun, beginProposalRun, finishProposalRun } from "@/lib/proposal-execution";
 import { proposalPrompt, readProposalKnowledge, writeWithCli, writerError as errorText } from "@/lib/proposal-writer";
 import { addVersion, readProposalHistory, writeProposalHistory } from "@/lib/proposal-history";
+import { validateProjectSelection } from "@/lib/project-catalog";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +29,14 @@ export async function POST(request: NextRequest) {
     if (request.signal.aborted) controller.abort();
     const { summary } = await loadRoutine(routine);
     if (jobFile) requireRoutineJob(summary, jobFile);
+    if (body.projectSelection !== undefined) {
+      if (!jobFile) throw new ProposalWorkflowError("Project choices must identify one job, not an entire routine.");
+      const projectSelection = validateProjectSelection(body.projectSelection);
+      const target = requireRoutineJob(summary, jobFile);
+      if (target.hasResult) throw new ProposalWorkflowError("Use revision chat to change projects for an existing draft.", 409);
+      await withRoutineLock(routine, async () => { const current = await loadRoutine(routine); await updateRoutineJob(routine, current.files, jobFile, { projectSelection }); });
+      target.projectSelection = projectSelection;
+    }
     const selected = summary.jobs.filter(job => !jobFile || job.jobFile === jobFile);
     if (!selected.length) throw new ProposalWorkflowError("The routine has no job briefs.");
     const runId = crypto.randomUUID();
@@ -53,7 +62,7 @@ export async function POST(request: NextRequest) {
         if (!brief) continue;
         if (controller.signal.aborted) throw Error("Proposal run cancelled.");
         await ensureChatDirectory();
-        const knowledge = await readProposalKnowledge(brief.content, summary.profile);
+        const knowledge = await readProposalKnowledge(brief.content, summary.profile, job.projectSelection);
         const { output, session } = await writeWithCli({ model, title: job.title, prompt: proposalPrompt(summary.profile, brief.content, knowledge), signal: controller.signal });
         const sections = parseProposalResult(output);
         if (!sections.proposal.trim() && !sections.researchNotes.trim()) throw Error("The writer returned neither a cover letter nor review notes. Review the job requirements and evidence before retrying.");

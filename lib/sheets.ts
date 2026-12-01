@@ -2,6 +2,7 @@
 import { demoId, demoTabs, employees, attendance } from "./demo";
 import type { Grid, TabMetadata, ProfileLinkCells } from "./domain";
 import { safeWebUrl } from "./employees";
+import { allowedProjectHeader, catalogUrls, projectColumns, projectFieldHeaders } from "./project-catalog";
 import {
   nameCellFormat,
   type NameFormatting,
@@ -9,6 +10,7 @@ import {
 } from "./formatting";
 
 export interface SheetsClient {
+  projectCatalogGrid?(id: string, tab: string): Promise<Grid>;
   profileLinks?(
     id: string,
     tab: string,
@@ -45,7 +47,7 @@ export interface GoogleReadApi {
                 | {
                     startRow?: number | null;
                     startColumn?: number | null;
-                    rowData?: { values?: GoogleNameCell[] | null }[] | null;
+                    rowData?: { values?: (GoogleNameCell & { chipRuns?: { chip?: { richLinkProperties?: { uri?: string | null } | null } | null }[] | null })[] | null }[] | null;
                   }[]
                 | null;
             }[]
@@ -150,6 +152,45 @@ export function createGoogleClient(
       } catch (e) {
         throw connectionError(e);
       }
+    },
+    async projectCatalogGrid(id, tab) {
+      allowedTab(tab);
+      try {
+        const metadata = (await this.tabs(id)).find(item => item.name === tab);
+        if (!metadata || (metadata.rowCount || 0) > 3000 || (metadata.columnCount || 0) > 52) throw Error("Project catalog is missing or exceeds the reviewed 3000-row/52-column bounds.");
+        const service = await api(), quoted = `'${tab.replaceAll("'", "''")}'`;
+        // Read labels only first. Credential columns are NEVER included in body
+        // ranges, even if they sit between otherwise approved project columns.
+        const response = await service.spreadsheets.values.get({ spreadsheetId: id, range: `${quoted}!A1:AZ1`, valueRenderOption: "FORMATTED_VALUE" }, { timeout: 15000 });
+        const header = (response.data.values?.[0] || []).map(value => String(value ?? ""));
+        const columns = projectColumns(header);
+        const letter = (column: number) => column < 26 ? String.fromCharCode(65 + column) : `A${String.fromCharCode(65 + column - 26)}`;
+        const ranges = columns.map(column => `${quoted}!${letter(column)}1:${letter(column)}${Math.max(metadata.rowCount || 1, 1)}`);
+        const body = await service.spreadsheets.get({ spreadsheetId: id, ranges, fields: "sheets(properties(sheetId,title),data(startRow,startColumn,rowData(values(formattedValue,hyperlink,chipRuns(chip/richLinkProperties/uri),textFormatRuns(format/link/uri)))))" }, { timeout: 15000 });
+        const sheet = body.data.sheets?.find(item => item.properties?.sheetId === metadata.id && item.properties.title === tab);
+        if (!sheet) throw Error("Project response did not match the approved tab.");
+        const grid: Grid = [header.map(value => allowedProjectHeader(value) ? value : "")];
+        const seen = new Set<number>();
+        for (const block of sheet.data || []) {
+          const column = block.startColumn || 0;
+          if (!columns.includes(column) || seen.has(column) || (block.startRow || 0) !== 0 || (block.rowData?.length || 0) > 3000) throw Error("Unexpected catalog range. Last-good data is retained.");
+          seen.add(column);
+          if (block.rowData?.[0]?.values?.[0]?.formattedValue?.trim() !== header[column].trim()) throw Error("Project columns moved during the read. Inspect again; no new values were saved.");
+          const linkColumn = [projectFieldHeaders.demoUrls, projectFieldHeaders.websiteUrls, projectFieldHeaders.caseStudyUrls, projectFieldHeaders.technicalCaseStudyUrls].some(name => name.toLowerCase() === header[column].trim().toLowerCase());
+          for (const [rowIndex, row] of (block.rowData || []).entries()) {
+            if ((row.values?.length || 0) > 1) throw Error("Unexpected catalog column span.");
+            if (rowIndex === 0) continue;
+            const cell = row.values?.[0];
+            if (!cell) continue;
+            const value = cell.formattedValue || "";
+            const links = linkColumn ? [cell.hyperlink, ...(cell.textFormatRuns || []).map(run => run.format?.link?.uri), ...(cell.chipRuns || []).map(run => run.chip?.richLinkProperties?.uri)].filter((value): value is string => !!value).flatMap(catalogUrls) : [];
+            grid[rowIndex] ||= [];
+            grid[rowIndex][column] = linkColumn ? [...new Set([value, ...links])].filter(Boolean).join("\n") : value;
+          }
+        }
+        if (seen.size !== columns.length) throw Error("Catalog response omitted approved columns. Last-good data is retained.");
+        return Array.from({ length: grid.length }, (_, index) => grid[index] || []);
+      } catch (error) { throw connectionError(error); }
     },
     async profileLinks(id, tab, columns) {
       allowedTab(tab);

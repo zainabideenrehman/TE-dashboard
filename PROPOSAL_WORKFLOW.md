@@ -11,8 +11,8 @@ The strengthened workflow adds job-focused retrieval, mandatory anchor priority,
 | Dashboard server | Official AI CLI |
 | --- | --- |
 | Saves the selected job and profile, without writing the source Sheet | Owns subscription sign-in; the dashboard never reads OAuth credentials |
-| Ranks every available case study deterministically against the actual job | Reads the selected full case studies and writing instructions |
-| Selects at most two studies and builds a bounded knowledge pack | Performs brief-based discovery, drafts the cover letter and supplied screening answers |
+| Ranks approved catalog metadata deterministically against the actual job, or accepts explicit project choices | Reads selected project evidence/excerpts and writing instructions |
+| Selects up to two automatic suggestions or one–three manual projects and builds a bounded knowledge pack | Performs brief-based discovery, drafts the cover letter and supplied screening answers |
 | Records exact source filenames, selection reasons, documented URLs and knowledge fingerprint | Returns separate Proposal, Screening answers and Research notes sections |
 | Saves output, versions, feedback and job-scoped CLI session metadata | Continues that same job's session for revisions when available |
 | Detects stale drafts and protects concurrent human edits | Must not invent research, claims, prices, demos or missing questions |
@@ -26,7 +26,7 @@ Initial generation includes:
 1. The saved job brief, including available description, skills, budget, client signals and screening questions.
 2. The selected submission identity, with a guard against attributing Hassan's personal credentials to ZAIN.
 3. The Markdown workflow commands for proposals and screening answers; repository agent instructions; voice, discovery, vertical and portfolio-index references.
-4. Up to two full, selected case studies, not the entire portfolio or historical proposals.
+4. Up to two automatic project suggestions or one–three manual projects, with selected Drive/repository evidence. Large documents are excerpted, not described as full-document review. The entire portfolio and historical proposals are not included.
 5. A deterministic evidence manifest and output/safety requirements.
 
 The shell helper that creates manual proposal folders is **not executed or sent as code**. The Markdown commands are instructions included in the prompt, not shell commands. Account handoff files, environment configuration, keys, private chat history, arbitrary repository files, and unrelated proposals are not included. Uploaded attachments remain review assets; their binary contents are not automatically read by the writer.
@@ -41,7 +41,7 @@ ZAIN-specific personal credentials have not yet been independently documented. S
 
 No external browsing, Upwork MCP access, client-message reading or live company research is available in the restricted CLI writer. Research notes must distinguish facts from inference and disclose missing information. Exact screening questions must be supplied; they are not inferred from a title or inaccessible listing.
 
-The portfolio map and study text should be maintained together when adding projects. Add missing case studies and an approved demo/video catalog next; do not pretend that unavailable materials have been ingested.
+The repository portfolio remains a fallback. The new read-only Sheet catalog, Drive readers and per-job project picker are described in [Project catalog](PROJECT_CATALOG.md). Its source documents are read only for selected projects; unavailable materials and unwatched videos are explicitly disclosed.
 
 ## Review and revise in the app
 

@@ -11,6 +11,7 @@ import { excludedEmployeeColumn } from "./employees";
 import { reportHeaders } from './upwork-reports';
 import { parseUpwork } from "./upwork";
 import { parseTextAttendance } from "./attendance";
+import { parseProjectCatalog, projectColumns } from "./project-catalog";
 
 import type { NameFormatting } from "./formatting";
 
@@ -39,6 +40,10 @@ export function inspect(
   grid: Grid,
   mapping: Mapping = defaultMapping,
 ): Inspection {
+  if (mapping.projectCatalog) {
+    projectColumns(grid[0] || []);
+    return { at: new Date().toISOString(), headers: [{ row: 1, cells: grid[0] || [] }], months: [], warnings: [], preview: grid.slice(0, 15) };
+  }
   if (mapping.upwork?.report) {
     const headers = reportHeaders(grid, mapping.upwork.report);
     return { at: new Date().toISOString(), headers, months: [], warnings: headers.length ? [] : ["Report header missing."], preview: grid.slice(0, 12) };
@@ -137,7 +142,7 @@ export function structureDiff(a: Inspection | undefined, b: Inspection) {
 
 export function parse(
   grid: Grid,
-  type: "employees" | "attendance" | "upwork-bd",
+  type: "employees" | "attendance" | "upwork-bd" | "project-catalog",
   mapping: Mapping,
   people: Employee[],
   spreadsheetId: string,
@@ -145,6 +150,7 @@ export function parse(
   nameFormatting?: NameFormatting,
   profileLinkCells?: ProfileLinkCells,
 ): Parsed {
+  if (type === "project-catalog") return parseProjectCatalog(grid, spreadsheetId, tab);
   if (type === "upwork-bd") return parseUpwork(grid, mapping, spreadsheetId, tab, profileLinkCells);
   if (type === "attendance" && mapping.attendance?.mode === "text")
     return parseTextAttendance(grid, mapping, people, spreadsheetId, tab);

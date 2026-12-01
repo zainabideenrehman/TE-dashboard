@@ -6,17 +6,18 @@ import type { JobDraft } from "@/lib/apply-jobs-view";
 import type { ProposalHistory } from "@/lib/proposal-history";
 import type { ProposalResult } from "@/lib/proposal-workflow";
 import { proposalChecks } from "@/lib/proposal-quality";
+import type { ProjectSelection } from "@/lib/project-catalog";
 import styles from "./proposal-studio.module.css";
 
 type Snapshot = { history: Pick<ProposalHistory, "entries" | "evidence" | "lastError">; baseHash: string; result: ProposalResult; active: boolean; localExecution: boolean };
-type Props = { link: JobDraft; fields: ProposalResult; dirty: boolean; saving: boolean; savedAt?: string; baseHash?: string; onUse: (result: ProposalResult, saved: boolean, hash?: string) => void; onReload: () => void; onBusy: (busy: boolean) => void; onSaved: () => Promise<void>; onNotice: (message: string) => void };
+type Props = { link: JobDraft; fields: ProposalResult; dirty: boolean; saving: boolean; savedAt?: string; baseHash?: string; projectSelection?: ProjectSelection; onUse: (result: ProposalResult, saved: boolean, hash?: string) => void; onReload: () => void; onBusy: (busy: boolean) => void; onSaved: () => Promise<void>; onNotice: (message: string) => void };
 async function json(url: string, init?: RequestInit) {
   const response = await fetch(url, { cache: "no-store", ...init });
   const body = await response.json().catch(() => null);
   if (!response.ok || !body) throw Error(body?.error || `Could not update proposal (${response.status}).`);
   return body;
 }
-export function ProposalStudio({ link, fields, dirty, saving, savedAt, baseHash, onUse, onReload, onBusy, onSaved, onNotice }: Props) {
+export function ProposalStudio({ link, fields, dirty, saving, savedAt, baseHash, projectSelection, onUse, onReload, onBusy, onSaved, onNotice }: Props) {
   const [data, setData] = useState<Snapshot>();
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -51,7 +52,7 @@ export function ProposalStudio({ link, fields, dirty, saving, savedAt, baseHash,
     locked.current = true; setBusy(true); setError("");
     request.current = new AbortController();
     try {
-      const result = await json("/api/integrations/routines/revisions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ routine: link.routine, jobFile: link.jobFile, model, instruction: feedback.trim(), baseHash }), signal: request.current.signal });
+      const result = await json("/api/integrations/routines/revisions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ routine: link.routine, jobFile: link.jobFile, model, instruction: feedback.trim(), baseHash, projectSelection }), signal: request.current.signal });
       if (!mounted.current) return;
       if (result.applied) onUse(result.result, true, result.baseHash);
       else setHistoryOpen(true);
@@ -71,8 +72,8 @@ export function ProposalStudio({ link, fields, dirty, saving, savedAt, baseHash,
     <details className={styles.evidence} open>
       <summary><BookOpen size={16} /><strong>Proof behind this proposal</strong><span>{evidence ? `${evidence.studies.length} selected / ${evidence.catalogCount} available` : "Legacy draft"}</span></summary>
       {evidence ? <div className={styles.evidenceBody}>
-        <p>All available studies are ranked for this job. Only these studies and the writing rules are sent to the CLI—not the whole folder.</p>
-        {evidence.studies.map(study => <article key={study.file} className={styles.project}><div><strong>{study.project}</strong><span>{study.confidential ? "Confidential" : "Repository evidence"}</span></div><p>{study.reasons.join(" · ")}</p>{study.links.length ? study.links.map(url => <a key={url} href={url} target="_blank" rel="noopener noreferrer">{url}<ArrowUpRight size={12} /></a>) : <p>No shareable public URL recorded.</p>}</article>)}
+        <p>{evidence.selectionMode === "manual" ? "You chose these projects for this job and profile." : "Available evidence is ranked for this job."} Only selected evidence, relevant document excerpts and writing rules are sent to the CLI—not the whole folder.</p>
+        {evidence.studies.map(study => <article key={study.file} className={styles.project}><div><strong>{study.project}</strong><span>{study.confidential ? "Confidential" : study.source === "catalog" ? "Project catalog" : "Repository evidence"}</span></div><p>{study.reasons.join(" · ")}</p>{study.links.length ? study.links.map(url => <a key={url} href={url} target="_blank" rel="noopener noreferrer">{study.demoLinks?.includes(url) ? "Demo · " : ""}{url}<ArrowUpRight size={12} /></a>) : <p>No shareable public URL recorded.</p>}{study.documents?.map(doc => <p key={doc.url}>{doc.name} · {doc.characters.toLocaleString()} characters supplied{doc.truncated ? " · relevant excerpt" : " · full extracted text"}</p>)}</article>)}
         <p className={styles.disclaimer}>Links are documented in your materials, not checked live. Confirm relevance and permission before sending.</p>
         {!!evidence.warnings.length && <ul className={styles.checks}>{evidence.warnings.map(warning => <li key={warning}><TriangleAlert size={13} />{warning}</li>)}</ul>}
         <details className={styles.files}><summary>Exact prompt sources · {evidence.characters.toLocaleString()} characters</summary><ul>{evidence.files.map(file => <li key={file}>{file}</li>)}</ul><p>Plus the saved job brief, chosen profile and, for a revision, your current draft and feedback. No account configuration, keys or source-sheet credentials.</p></details>

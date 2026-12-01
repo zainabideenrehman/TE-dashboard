@@ -38,6 +38,7 @@ export function validateMapping(value: unknown): Mapping {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw Error("Invalid mapping.");
   const m = value as Mapping;
+  if (m.projectCatalog !== undefined && (!m.projectCatalog || m.projectCatalog.version !== 1 || m.upwork || m.attendance)) throw Error("Project catalog mapping must use the reviewed version 1 field allowlist.");
   if (m.upwork !== undefined) validateUpworkMapping(m.upwork);
   if (m.attendance !== undefined) {
     const a = m.attendance;
@@ -112,6 +113,7 @@ export function validateMapping(value: unknown): Mapping {
     }
   }
   return {
+    ...(m.projectCatalog ? { projectCatalog: { version: 1 as const } } : {}),
     ...(m.upwork ? { upwork: validateUpworkMapping(m.upwork) } : {}),
     ...(m.attendance ? { attendance: structuredClone(m.attendance) } : {}),
     ...(m.profileFields !== undefined
@@ -196,6 +198,7 @@ function previewDigest(
 }
 async function readSourceGrid(source: Source, deps: Dependencies, mapping = source.mapping) {
   allowedTab(source.tabName);
+  if (mapping.projectCatalog && source.dataType !== "project-catalog") throw Error("Use the Project catalog source category for this mapping.");
   const tab = (await deps.client.tabs(source.spreadsheetId)).find(
     (t) => t.id === source.tabId,
   );
@@ -203,6 +206,10 @@ async function readSourceGrid(source: Source, deps: Dependencies, mapping = sour
     throw Error(
       "Tab identity or name changed. Re-add the selected tab before reading values.",
     );
+  if (source.dataType === "project-catalog") {
+    if (!mapping.projectCatalog || !deps.client.projectCatalogGrid) throw Error("This adapter/mapping cannot safely read project catalogs. No body cells were read.");
+    return deps.client.projectCatalogGrid(source.spreadsheetId, source.tabName);
+  }
   return deps.client.grid(source.spreadsheetId, source.tabName, source.dataType === "attendance" ? mapping.attendance?.firstRow : undefined, source.dataType === "upwork-bd" ? mapping.upwork?.knowledge === "keywords" ? 19 : mapping.upwork?.knowledge === "relevant-jobs" ? 59 : mapping.upwork?.appliedJobs ? 47 : undefined : undefined);
 }
 async function readNameFormatting(
@@ -354,7 +361,7 @@ export async function executeAction(
         new Set(body.tabIds).size !== body.tabIds.length
       )
         throw Error("Select one or more distinct tabs.");
-      if (body.dataType !== "employees" && body.dataType !== "attendance" && body.dataType !== "upwork-bd")
+      if (body.dataType !== "employees" && body.dataType !== "attendance" && body.dataType !== "upwork-bd" && body.dataType !== "project-catalog")
         throw Error("Choose a supported category.");
       for (const tabId of body.tabIds) {
         const tab = tabs.find((t) => t.id === tabId);
@@ -373,6 +380,7 @@ export async function executeAction(
           version: 0,
           mapping: {
             ...structuredClone(defaultMapping),
+            ...(body.dataType === "project-catalog" ? { projectCatalog: { version: 1 as const } } : {}),
             ...(body.dataType === "upwork-bd" ? { upwork: { ...structuredClone(defaultUpworkMapping), stageMap: process.env.DATA_MODE === "GOOGLE" ? {} : { ...defaultUpworkMapping.stageMap } } } : {}),
             statuses:
               process.env.DATA_MODE === "GOOGLE"
@@ -396,7 +404,7 @@ export async function executeAction(
         body.displayName.length > 100
       )
         throw Error("Display name must contain 1–100 characters.");
-      if (body.dataType !== "employees" && body.dataType !== "attendance" && body.dataType !== "upwork-bd")
+      if (body.dataType !== "employees" && body.dataType !== "attendance" && body.dataType !== "upwork-bd" && body.dataType !== "project-catalog")
         throw Error("Invalid category.");
       s.displayName = body.displayName.trim();
       if (s.dataType !== body.dataType) {

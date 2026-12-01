@@ -8,6 +8,7 @@ import { safeProposalSegment, writeRoutineFiles } from "@/lib/proposal-storage";
 import { parseProposalResult, serializeProposalResult } from "@/lib/proposal-workflow";
 import { proposalPrompt, readProposalKnowledge, writeWithCli, writerError } from "@/lib/proposal-writer";
 import { authRequired, validOrigin } from "@/lib/auth";
+import { validateProjectSelection } from "@/lib/project-catalog";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -62,7 +63,8 @@ export async function POST(request: NextRequest) {
       return { ...current, history };
     });
     const brief = start.files.find(file => file.file === jobFile)!;
-    const knowledge = await readProposalKnowledge(`${brief.content}\n\n## Additional Notes\n${body.instruction}`, start.summary.profile);
+    const projectSelection = validateProjectSelection(body.projectSelection ?? start.job.projectSelection);
+    const knowledge = await readProposalKnowledge(`${brief.content}\n\n## Additional Notes\n${body.instruction}`, start.summary.profile, projectSelection);
     const reuseKnowledge = !!start.history.session?.cliSessionId && start.history.session.model === body.model && !!knowledge.evidence.fingerprint && start.history.evidence?.fingerprint === knowledge.evidence.fingerprint;
     const { output, session } = await writeWithCli({ model: body.model, title: start.job.title, prompt: proposalPrompt(start.summary.profile, brief.content, knowledge, { instruction: body.instruction.trim(), current: start.result, reuseKnowledge }), signal: run.controller.signal, session: start.history.session });
     const result = parseProposalResult(output);
@@ -78,7 +80,7 @@ export async function POST(request: NextRequest) {
       await writeProposalHistory(routine, jobFile, history);
       if (applied) {
         await writeRoutineFiles(routine, [{ name: current.job.resultFile, content: serializeProposalResult(result) }]);
-        await updateRoutineJob(routine, current.files, jobFile, { status: "draft", hasResult: true, error: undefined, updatedAt: new Date().toISOString() });
+        await updateRoutineJob(routine, current.files, jobFile, { status: "draft", hasResult: true, error: undefined, updatedAt: new Date().toISOString(), projectSelection });
       }
       return NextResponse.json({ applied, revision: entry, result: applied ? result : current.result, baseHash: draftFingerprint(applied ? result : current.result), message: applied ? "Revision saved. Review it before submitting; previous versions are preserved." : "Your draft changed while AI was writing. The suggested revision is saved in history; your edits were not overwritten." });
     });

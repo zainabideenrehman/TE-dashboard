@@ -545,6 +545,7 @@ export function Dashboard({
                             <option value="employees">Employees</option>
                             <option value="attendance">Attendance</option>
                             <option value="upwork-bd">Upwork BD</option>
+                            <option value="project-catalog">Project catalog / case studies</option>
                           </select>
                         </label>
                         <Button
@@ -594,6 +595,7 @@ export function Dashboard({
                             </h3>
                             <p className="muted mt-1">
                               {s.tabName} · Mapping v{s.version} · {s.parser}
+                              {s.dataType === "project-catalog" && ` · ${s.data?.projectCatalog?.length || 0} projects · credentials excluded`}
                             </p>
                             <p className="text-xs text-slate-400 mt-2">
                               Last refreshed:{" "}
@@ -740,6 +742,7 @@ export function Dashboard({
                             <option value="employees">Employees</option>
                             <option value="attendance">Attendance</option>
                             <option value="upwork-bd">Upwork BD</option>
+                            <option value="project-catalog">Project catalog / case studies</option>
                           </select>
                         </label>
                         <Button variant="outline" disabled={busy}>
@@ -977,6 +980,7 @@ export function Dashboard({
                             </details>
                           )}
                           {source.dataType === "upwork-bd" && <div className="mt-4 rounded-lg border border-teal-200 bg-teal-50 p-4 text-sm"><p>Choose the operational layout for this tab. Prepare a draft, inspect its structure, preview, then publish. Connects and Boosted Connects stay separate.</p><div className="mt-2 flex flex-wrap gap-4">{(["applied","keywords","relevant-jobs",...Object.keys(reportTabs) as ReportKind[]] as const).map(layout=><button key={layout} className="font-semibold underline" onClick={()=>{const current=mappingValue();if(current){setMapping(JSON.stringify({...current,upwork:layout==="applied"?appliedJobsMapping:layout==="keywords"||layout==="relevant-jobs"?knowledgeMapping(layout).upwork:{...defaultUpworkMapping,report:layout}},null,2));setPreview(undefined);}}}>Prepare {layout==="applied"?"Applied Jobs":layout==="keywords"?"Keyword Search":layout==="relevant-jobs"?"Relevant Jobs":layout} draft</button>)}</div></div>}
+                          {source.dataType === "project-catalog" && <div className="mt-4 rounded-lg border border-teal-200 bg-teal-50 p-4 text-sm"><strong>Project catalog · read-only</strong><p>Project details, demo links and case-study links are read using a fixed header allowlist. Access, Login, Password and all unknown columns are excluded from body reads. Google Drive smart-chip links are supported. Inspect, preview and publish before using these projects in proposals.</p></div>}
                           <div className="grid md:grid-cols-2 gap-6 mt-5">
                             <label>
                               Field mapping, explicit aliases, and status rules
