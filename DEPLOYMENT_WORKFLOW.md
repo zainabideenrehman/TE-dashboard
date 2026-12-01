@@ -50,7 +50,7 @@ git push origin feature/integrations-apply-workflow
 
 Review staged files before committing. Never force-push this deployment branch. A diverged or dirty VPS checkout stops instead of deleting edits or resetting Git. Pushes to another branch do not deploy this service. Changes to the tracked deployment branch are trusted to run on the VPS: restrict repository write access accordingly.
 
-Do not run a production build into a running local server's `.next` directory. The VPS production build runs in an isolated Docker build stage, using `npm ci` and the committed lockfile. It receives no live runtime configuration. No AI requests or source-Sheet writes are part of tests or deployment checks.
+Do not run a production build into a running local server's `.next` directory. The VPS production build runs in an isolated Docker build stage, using `npm ci` and the committed lockfile. The Node base image digest and both CLI package versions are pinned in the Dockerfile; upgrades need a reviewed code change. It receives no live runtime configuration. No AI requests or source-Sheet writes are part of tests or deployment checks.
 
 ## Server layout
 
@@ -75,7 +75,7 @@ Runtime state and local secret folders are gitignored and excluded from Docker b
 
 The tracked updater is [update.sh](deploy/vps/update.sh). The app image is tagged `te-dashboard:git-<full-commit>` and embeds that revision in its OCI label and `APP_REVISION`. The authenticated `/api/internal/deployment` endpoint exposes only revision/drain/activity counts, not environment values or job content.
 
-The live container stays up during the candidate build. Before replacement, a private drain marker temporarily returns `503` with `Retry-After` for new non-auth API mutations and prevents new CLI processes. Existing proposal batches, revisions and chat processes are counted. If any writer remains active, the check removes the marker and defers deployment; it does not cancel the writer. Reads remain available. There is a short normal restart window when an idle app is replaced; this is not zero-downtime hosting.
+The deployer runs the source safety scanner against the Git-only release before building. The live container stays up during the candidate build. Before replacement, a private drain marker temporarily returns `503` with `Retry-After` for new authenticated API writes (except sign-in/out) and prevents new CLI processes. Existing proposal batches, revisions and chat processes are counted. If any writer remains active, the check removes the marker and defers deployment; it does not cancel the writer. Reads remain available. There is a short normal restart window when an idle app is replaced; this is not zero-downtime hosting. An exclusive subsequent check clears a stale drain marker left by a killed updater, including on an unchanged-commit check.
 
 An authenticated post-start smoke check verifies login guards, saved-routine reads, SQLite, CLI readiness and source reads. A failing candidate restores only the previous dashboard image. The successful-release pointer/commit is not advanced on failure. A failed SHA is not automatically rebuilt repeatedly: push a fix or inspect the cause and explicitly retry. Existing releases and rollback images are retained; automatic pruning and off-server backups are **not configured**. Monitor disk space and plan secure backups separately.
 

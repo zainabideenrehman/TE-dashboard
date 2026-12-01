@@ -23,13 +23,13 @@ if (name === 'git') {
   else if (op === 'status' && process.env.FAKE_DIRTY) console.log(' M private-user-edit');
   else if (op === 'rev-parse') console.log(commit);
   else if (op === 'pull') event('pull ' + args.slice(3).join(' '));
-  else if (op === 'worktree') { const dir = args.at(-2); fs.mkdirSync(p.join(dir, 'scripts'), {recursive:true}); fs.mkdirSync(p.join(dir, 'deploy/vps'), {recursive:true}); fs.writeFileSync(p.join(dir, 'scripts/deployment-check.mjs'), '// synthetic'); fs.writeFileSync(p.join(dir, 'deploy/vps/compose.yaml'), '# synthetic'); event('worktree'); }
+  else if (op === 'worktree') { const dir = args.at(-2); fs.mkdirSync(p.join(dir, 'scripts'), {recursive:true}); fs.mkdirSync(p.join(dir, 'deploy/vps'), {recursive:true}); fs.writeFileSync(p.join(dir, 'scripts/deployment-check.mjs'), '// synthetic'); fs.writeFileSync(p.join(dir, 'scripts/check-source.mjs'), '// synthetic source check'); fs.writeFileSync(p.join(dir, 'deploy/vps/compose.yaml'), '# synthetic'); event('worktree'); }
   process.exit(0);
 }
 if (name === 'docker') {
   if (args[0] === 'inspect') { console.log(args.includes('{{.Image}}') ? 'sha256:previous' : commit); process.exit(0); }
   if (args[0] === 'image') { event('rollback-tag'); process.exit(0); }
-  if (args[0] === 'top') { console.log('COMMAND\\nnext-server'); process.exit(0); }
+  if (args[0] === 'top') { if (process.env.FAKE_TOP_FAIL || args.at(-1) !== 'pid,comm') process.exit(1); console.log('PID COMMAND\\n123 next-server'); process.exit(0); }
   if (args[0] === 'compose') {
     if (args.includes('build')) { event('build'); process.exit(process.env.FAKE_BUILD_FAIL ? 1 : 0); }
     if (args.includes('up')) { const rollback = process.env.TE_DASHBOARD_IMAGE.includes('rollback-'); event(rollback ? 'rollback' : 'replace'); process.exit(!rollback && process.env.FAKE_START_FAIL ? 1 : 0); }
@@ -77,6 +77,16 @@ test("unchanged commit is a no-op; local changes are never overwritten", async (
   }
 });
 
+test("exclusive next invocation clears a stale drain left by a killed updater", async () => {
+  const f = await fixture({}, true);
+  try {
+    await writeFile(path.join(f.root, "shared/data/deployment-drain"), "stale");
+    const result = f.run(); assert.equal(result.status, 0, result.stderr);
+    await assert.rejects(readFile(path.join(f.root, "shared/data/deployment-drain")), /ENOENT/);
+    assert.ok(!(await f.events()).includes("build"));
+  } finally { await f.clean(); }
+});
+
 test("active AI writer defers replacement and removes the temporary drain", async () => {
   const f = await fixture({ FAKE_BUSY: "1" });
   try {
@@ -87,13 +97,13 @@ test("active AI writer defers replacement and removes the temporary drain", asyn
   } finally { await f.clean(); }
 });
 
-test("failed build keeps running app; failed startup or smoke rolls back only this app", async () => {
-  for (const failure of ["FAKE_BUILD_FAIL", "FAKE_START_FAIL", "FAKE_SMOKE_FAIL"]) {
+test("failed build or process inspection keeps app; failed startup or smoke rolls back only this app", async () => {
+  for (const failure of ["FAKE_BUILD_FAIL", "FAKE_TOP_FAIL", "FAKE_START_FAIL", "FAKE_SMOKE_FAIL"]) {
     const f = await fixture({ [failure]: "1" });
     try {
       assert.notEqual(f.run().status, 0);
       const events = await f.events();
-      assert.equal(events.includes("rollback"), failure !== "FAKE_BUILD_FAIL");
+      assert.equal(events.includes("rollback"), ["FAKE_START_FAIL", "FAKE_SMOKE_FAIL"].includes(failure));
       assert.equal(await readlink(path.join(f.root, "current")), path.join(f.root, "releases/previous"));
       assert.equal(await readFile(path.join(f.root, "shared/failed-commit"), "utf8"), `${commit}\n`);
       const count = events.length;

@@ -23,6 +23,9 @@ marker="$state/data/deployment-drain"
 export GIT_TERMINAL_PROMPT=0 TE_DASHBOARD_STATE_DIR="$state"
 exec 9>"$state/deployment.lock"
 flock -n 9 || { echo "Another dashboard deployment owns the lock."; exit 0; }
+# Holding the exclusive lock proves a marker from a killed prior updater is
+# stale. Clear it even when this invocation will be an unchanged-commit no-op.
+if [[ -f "$marker" ]]; then rm -f -- "$marker"; fi
 [[ "$(git -C "$repository" branch --show-current)" = "$branch" ]] || { echo "Unexpected VPS branch; refusing to switch it silently." >&2; exit 1; }
 [[ -z "$(git -C "$repository" status --porcelain)" ]] || { echo "VPS checkout has local changes; refusing to overwrite them." >&2; exit 1; }
 git -C "$repository" pull --ff-only --no-rebase origin "$branch"
@@ -72,6 +75,7 @@ trap 'exit 143' TERM
 
 # The live container stays up while lint, typechecks, tests and the production
 # build run in an isolated image. No live credentials are passed into the build.
+(cd "$release" && node scripts/check-source.mjs)
 compose build dashboard
 printf '%s\n' "$commit" > "$marker"
 draining=true
@@ -89,7 +93,8 @@ else
 fi
 # Defense in depth, including the one-time legacy migration. Do not print CLI
 # arguments, because those contain private prompts.
-if docker top "$container" -eo comm | tail -n +2 | grep -Eiq 'codex|claude'; then
+process_list="$(docker top "$container" -eo pid,comm)"
+if printf '%s\n' "$process_list" | tail -n +2 | grep -Eiq 'codex|claude'; then
   record_failure=false
   echo "A CLI process is active; deployment deferred."; exit 0
 fi
