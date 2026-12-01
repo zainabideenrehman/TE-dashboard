@@ -5,12 +5,22 @@ dist/
 .env
 .env.local
 .env.*.local
+.env.*
 !.env.example
 .data/
+workspaces/
+proposal-knowledge/proposals/
 *service-account*.json
 *.pem
 *.tsbuildinfo
 /key/
+/keys/
+/.agents/
+/.codex/
+/brand/
+/upwork-proposal-engine.zip
+.DS_Store
+*.key
 
 .vercel/
 # Local operational history contains live-data observations.

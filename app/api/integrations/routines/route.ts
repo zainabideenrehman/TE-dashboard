@@ -1,51 +1,75 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createProposalRoutine, type ProposalProfile } from "@/lib/proposal-routine";
-import { listRoutineFolders, readRoutineFromBlob, usesBlobStorage, writeRoutineResultToBlob } from "@/lib/proposal-storage";
-import { readdir, readFile, mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { createProposalRoutine, loadRoutine, ProposalWorkflowError, requireRoutineJob, summarizeRoutine, updateRoutineJob, withRoutineLock } from "@/lib/proposal-routine";
+import { importHostedRoutines, listRoutines, readRoutineFiles, routineAttachments, safeProposalSegment, usesBlobStorage, writeRoutineFiles } from "@/lib/proposal-storage";
+import { localChatEnabled } from "@/lib/local-chat";
+import { serializeProposalResult } from "@/lib/proposal-workflow";
+import { localExecutionSummary } from "@/lib/proposal-execution";
+import { addVersion, draftFingerprint, preserveCurrentVersion, readProposalHistory, writeProposalHistory } from "@/lib/proposal-history";
+import { parseProposalResult } from "@/lib/proposal-workflow";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function localRoot() { return path.resolve(process.env.PROPOSAL_KNOWLEDGE_DIR || path.join(process.cwd(), "proposal-knowledge"), "proposals"); }
-function safe(value: unknown) { return typeof value === "string" && /^[a-zA-Z0-9_.-]+$/.test(value) ? value : undefined; }
+function failure(error: unknown) {
+  return NextResponse.json({ error: error instanceof Error ? error.message : "Could not update proposal routines.", ...(error instanceof ProposalWorkflowError && error.routine ? { routine: error.routine } : {}) }, { status: error instanceof ProposalWorkflowError ? error.status : 400 });
+}
 
 export async function GET(request: NextRequest) {
   try {
-    const routine = safe(request.nextUrl.searchParams.get("routine"));
-    const folders = usesBlobStorage() ? await listRoutineFolders() : (await readdir(localRoot(), { withFileTypes: true }).catch(() => [])).filter(entry => entry.isDirectory()).map(entry => entry.name).sort().reverse();
-    if (!routine) return NextResponse.json({ routines: folders });
-    if (!folders.includes(routine)) return NextResponse.json({ error: "Routine not found." }, { status: 404 });
-    const files = usesBlobStorage() ? await readRoutineFromBlob(routine) : await (async () => {
-      const folder = path.join(localRoot(), routine);
-      const names = (await readdir(folder)).filter(name => name.endsWith(".md") || name === "routine.json");
-      return Promise.all(names.map(async file => ({ file, content: (await readFile(path.join(folder, file), "utf8")).slice(0, 160_000) })));
-    })();
-    return NextResponse.json({ routine, files });
-  } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Could not read routines." }, { status: 400 }); }
+    const requested = request.nextUrl.searchParams.get("routine");
+    if (requested === null) {
+      const routines = await listRoutines();
+      const summaries = await Promise.all(routines.map(async routine => summarizeRoutine(routine, await readRoutineFiles(routine))));
+      return NextResponse.json({ routines, summaries: localChatEnabled() ? summaries.map(localExecutionSummary) : summaries, localExecution: localChatEnabled(), canImportHosted: !usesBlobStorage() && !!process.env.BLOB_READ_WRITE_TOKEN });
+    }
+    const routine = safeProposalSegment(requested);
+    if (!routine) throw new ProposalWorkflowError("A valid routine is required.");
+    const { files, summary } = await loadRoutine(routine);
+    const selected = request.nextUrl.searchParams.get("jobFile");
+    if (selected !== null) requireRoutineJob(summary, selected);
+    const members = new Set(summary.jobs.map(job => job.jobFile));
+    const attachments = (await routineAttachments(routine)).filter(file => members.has(file.split("/")[0]) && (selected === null || file.startsWith(`${selected}/`)));
+    const selectedJob = selected === null ? undefined : requireRoutineJob(summary, selected);
+    const selectedResult = files.find(file => file.file === selectedJob?.resultFile);
+    return NextResponse.json({ routine, files, attachments, ...(selectedResult ? { baseHash: draftFingerprint(parseProposalResult(selectedResult.content)) } : {}), summary: localChatEnabled() ? localExecutionSummary(summary) : summary });
+  } catch (error) { return failure(error); }
 }
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const profile = body?.profile as ProposalProfile;
+    if (body?.action === "import-hosted") return NextResponse.json(await withRoutineLock("__create", importHostedRoutines));
     const records = Array.isArray(body?.records) ? body.records : [];
-    if (!["ZAIN", "HASSAN"].includes(profile)) return NextResponse.json({ error: "A valid submission profile is required." }, { status: 400 });
-    return NextResponse.json(await createProposalRoutine(records, profile));
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Could not prepare proposal routine." }, { status: 400 });
-  }
+    return NextResponse.json(await createProposalRoutine(records, body?.profile));
+  } catch (error) { return failure(error); }
 }
 
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
-    const routine = safe(body?.routine), jobFile = safe(body?.jobFile);
+    const routine = safeProposalSegment(body?.routine), jobFile = safeProposalSegment(body?.jobFile);
     if (!routine || !jobFile || !jobFile.endsWith(".md")) return NextResponse.json({ error: "A valid routine and job Markdown file are required." }, { status: 400 });
-    const output = ["# Proposal result", "", "## Proposal", String(body?.proposal || ""), "", "## Screening answers", String(body?.screeningAnswers || ""), "", "## Research notes", String(body?.researchNotes || ""), "", "## Human review", "", "Review the profile, proposal, answers, links, attachments, pricing, and Upwork destination before submission.", ""].join("\n");
-    const outputFile = jobFile.replace(/\.md$/, ".result.md");
-    if (usesBlobStorage()) await writeRoutineResultToBlob(routine, outputFile, output);
-    else { const folder = path.join(localRoot(), routine); await mkdir(folder, { recursive: true }); await writeFile(path.join(folder, outputFile), output, { mode: 0o600 }); }
-    return NextResponse.json({ routine, file: outputFile, saved: true });
-  } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Could not save proposal result." }, { status: 400 }); }
+    const status = body?.status ?? "draft";
+    if (status !== "draft" && status !== "reviewed") throw new ProposalWorkflowError("Saved proposals must have draft or reviewed status.");
+    for (const field of ["proposal", "screeningAnswers", "researchNotes"]) {
+      if (body[field] !== undefined && (typeof body[field] !== "string" || body[field].length > 160_000)) throw new ProposalWorkflowError("Proposal sections must be text of at most 160,000 characters.");
+    }
+    if (![body.proposal, body.screeningAnswers, body.researchNotes].some(value => typeof value === "string" && value.trim())) throw new ProposalWorkflowError("Add a proposal, screening answer, or research note before saving.");
+    if (status === "reviewed" && !body.proposal?.trim()) throw new ProposalWorkflowError("A cover letter is required before marking a proposal reviewed.");
+    return await withRoutineLock(routine, async () => {
+      const { files, summary } = await loadRoutine(routine);
+      const job = requireRoutineJob(summary, jobFile);
+      const output = serializeProposalResult({ proposal: body.proposal || "", screeningAnswers: body.screeningAnswers || "", researchNotes: body.researchNotes || "" });
+      const existing = files.find(file => file.file === job.resultFile);
+      if (body.baseHash !== undefined && (!existing || draftFingerprint(parseProposalResult(existing.content)) !== body.baseHash)) throw new ProposalWorkflowError("This draft changed in another tab. Reload before saving; your edits have not been written over it.", 409);
+      const history = await readProposalHistory(routine, jobFile);
+      if (existing) preserveCurrentVersion(history, parseProposalResult(existing.content));
+      const result = parseProposalResult(output);
+      if (!history.entries.length || draftFingerprint(history.entries.at(-1)!.result) !== draftFingerprint(result)) addVersion(history, result, "manual");
+      await writeProposalHistory(routine, jobFile, history);
+      await writeRoutineFiles(routine, [{ name: job.resultFile, content: output }]);
+      await updateRoutineJob(routine, files, jobFile, { status, hasResult: true, error: undefined, updatedAt: new Date().toISOString() });
+      return NextResponse.json({ routine, jobFile, file: job.resultFile, saved: true, status, baseHash: draftFingerprint(result) });
+    });
+  } catch (error) { return failure(error); }
 }

@@ -1,0 +1,16 @@
+.git
+.next
+node_modules
+.env*
+.data
+workspaces
+key
+keys
+.vscode
+.codex
+.agents
+brand
+*.zip
+*.tsbuildinfo
+**/.DS_Store
+proposal-knowledge/proposals

@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import applyStyles from "./apply-jobs.module.css";
 import type { Source, UpworkProposal } from "@/lib/domain";
 import { upworkAnalytics, upworkTimeline } from "@/lib/upwork";
 import { upworkDemoRecords } from "@/lib/upwork-demo";
@@ -17,6 +18,24 @@ function statusClass(stage?: string) {
 }
 export function UpworkAnalytics({ sources }: { sources: Source[] }) {
   const [view,setView]=useState<"analytics"|"applied"|"apply"|"keywords"|"relevant-jobs"|ReportKind>("applied");
+  const [unsavedProposal, setUnsavedProposal] = useState(false);
+  useEffect(() => {
+    const syncView = () => {
+      const next = new URLSearchParams(window.location.search).get("view");
+      if (next && ["analytics", "applied", "apply", "keywords", "relevant-jobs", ...Object.keys(reportTabs)].includes(next)) setView(next as typeof view);
+    };
+    syncView();
+    window.addEventListener("popstate", syncView);
+    return () => window.removeEventListener("popstate", syncView);
+  }, []);
+  function changeView(next: typeof view) {
+    if (next === view || (unsavedProposal && !window.confirm("This proposal has unsaved changes. Discard them and leave Apply Jobs?"))) return;
+    setView(next); setUnsavedProposal(false);
+    const url = new URL(window.location.href);
+    url.searchParams.set("view", next);
+    if (next !== "apply") for (const key of ["job", "profile", "pane"]) url.searchParams.delete(key);
+    window.history.replaceState(window.history.state, "", url);
+  }
   const linked = sources.filter(s => s.dataType === "upwork-bd");
   const [demo, setDemo] = useState(false);
   const [start, setStart] = useState(""), [end, setEnd] = useState(todayInKarachi());
@@ -49,16 +68,16 @@ export function UpworkAnalytics({ sources }: { sources: Source[] }) {
     return <section className="panel min-w-0"><h2>{title}</h2><div className="mt-3 max-h-80 overflow-auto" tabIndex={0}><table><thead className="sticky top-0"><tr><th>{field === "owner" ? "Applied by" : "Profile"}</th><th>Rows</th><th>Views</th><th>Replies</th><th>Interviews</th><th>Hires</th><th>Hire rate</th><th>Connects</th><th>Blank connects</th></tr></thead><tbody>{groups(field).map(group => <tr key={group.label}><td><button className="font-semibold text-teal-800 underline" onClick={() => { if (field === "owner") setOwner(group.label); else setProfile(group.label); setPage(0); }}>{group.label}</button></td><td>{group.proposals}</td><td>{group.viewed}</td><td>{group.replies}</td><td>{group.interviews}</td><td>{group.wins}</td><td>{percentage(group.winRate)}</td><td>{group.connects}</td><td>{group.proposals - group.connectsCoverage}</td></tr>)}</tbody></table></div></section>;
   }
   const navigation = (
-    <nav aria-label="Upwork views" className="flex flex-wrap gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
-      {([["applied", "Applied jobs & performance"], ["apply", "Apply jobs"], ["analytics", "Discovery analytics"], ["keywords", "Keyword Search"], ["relevant-jobs", "Relevant Jobs"], ...(Object.keys(reportTabs) as ReportKind[]).map(label => [label, label] as const)] as const).map(([id, label]) => (
+    <nav aria-label="Upwork views" className={applyStyles.navigation}>
+      {([["apply", "Apply Jobs"], ["applied", "Applications & performance"], ["analytics", "Discovery insights"]] as const).map(([id, label]) => (
         <button key={id} aria-pressed={view === id}
-          className={`rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${view === id ? "bg-slate-950 text-white" : "text-slate-700 hover:bg-slate-100"}`}
-          onClick={() => setView(id)}>{label}</button>
+          onClick={() => changeView(id)}>{label}</button>
       ))}
+      <label className={applyStyles.moreViews}><span className="sr-only">More Upwork views</span><select aria-label="More Upwork views" value={["apply", "applied", "analytics"].includes(view) ? "" : view} onChange={event => changeView(event.target.value as typeof view)}><option value="" disabled>More views</option><option value="relevant-jobs">Relevant Jobs</option><option value="keywords">Keyword Search</option>{(Object.keys(reportTabs) as ReportKind[]).map(name => <option key={name} value={name}>{name}</option>)}</select></label>
     </nav>
   );
   if(view==="analytics")return <div className="space-y-5">{navigation}<UpworkDiscovery sources={linked} proposals={live}/></div>;
-  if(view==="apply")return <div className="space-y-5">{navigation}<Integrations sources={sources} mode="apply"/></div>;
+  if(view==="apply")return <div className="space-y-5">{navigation}<Integrations sources={sources} mode="apply" onUnsavedChange={setUnsavedProposal}/></div>;
   if(view==="keywords"||view==="relevant-jobs")return <div className="space-y-5">{navigation}<UpworkKnowledge key={view} kind={view} sources={linked} proposals={live}/></div>;
   if (view !== "applied") {
     const reports = linked.filter(source => source.mapping.upwork?.report === view);

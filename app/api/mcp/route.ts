@@ -1,8 +1,9 @@
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { readToken } from "../../../lib/mcp-oauth";
-import { listRoutineFolders, readRoutineFromBlob, usesBlobStorage, writeRoutineResultToBlob } from "../../../lib/proposal-storage";
+import { listRoutines, readRoutineFiles, safeProposalSegment, writeRoutineFiles } from "../../../lib/proposal-storage";
+import { loadRoutine, requireRoutineJob, summarizeRoutine, updateRoutineJob, withRoutineLock } from "../../../lib/proposal-routine";
+import { serializeProposalResult } from "../../../lib/proposal-workflow";
+import { authRequired } from "../../../lib/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,19 +15,10 @@ const tools = [
   { name: "write_proposal_result", description: "Write a GPT-reviewed proposal result into a routine folder. Human review remains required before submission.", inputSchema: { type: "object", required: ["routine", "jobFile", "proposal", "screeningAnswers", "researchNotes"], properties: { routine: { type: "string" }, jobFile: { type: "string" }, proposal: { type: "string" }, screeningAnswers: { type: "string" }, researchNotes: { type: "string" } }, additionalProperties: false } },
 ];
 
-function root() { return path.resolve(process.env.PROPOSAL_KNOWLEDGE_DIR || path.join(process.cwd(), "proposal-knowledge")); }
-function routinesRoot() { return path.join(root(), "proposals"); }
-function safeSegment(value: unknown) { return typeof value === "string" && /^[a-zA-Z0-9_.-]+$/.test(value) ? value : undefined; }
-function insideRoutines(...segments: string[]) {
-  const base = routinesRoot();
-  const target = path.resolve(base, ...segments);
-  if (target !== base && !target.startsWith(base + path.sep)) throw Error("Path is outside proposal routines.");
-  return target;
-}
 function authorized(request: NextRequest) {
   const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (bearer && readToken(bearer)) return true;
-  if (!process.env.VERCEL && !process.env.MCP_BEARER_TOKEN) return true;
+  if (!authRequired() && !process.env.MCP_BEARER_TOKEN) return true;
   const expected = process.env.MCP_BEARER_TOKEN;
   return !!expected && bearer === expected;
 }
@@ -35,28 +27,29 @@ function errorRpc(id: unknown, code: number, message: string) { return NextRespo
 
 async function callTool(name: string, args: Record<string, unknown>) {
   if (name === "list_proposal_routines") {
-    let entries: string[] = [];
-    try { entries = usesBlobStorage() ? await listRoutineFolders() : (await readdir(routinesRoot(), { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort().reverse(); } catch { /* no routines yet */ }
-    return { content: [{ type: "text", text: JSON.stringify({ routines: entries }) }], structuredContent: { routines: entries } };
+    const summaries = (await Promise.all((await listRoutines()).map(async routine => summarizeRoutine(routine, await readRoutineFiles(routine))))).filter(summary => summary.jobs.some(job => !job.hasResult && ["queued", "failed"].includes(job.status)));
+    const result = { routines: summaries.map(summary => summary.routine), summaries };
+    return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
   }
-  const routine = safeSegment(args.routine);
+  const routine = safeProposalSegment(args.routine);
   if (!routine) throw Error("A safe routine folder name is required.");
-  const folder = insideRoutines(routine);
   if (name === "read_proposal_routine") {
-    const contents = usesBlobStorage() ? await readRoutineFromBlob(routine) : await (async () => {
-      const files = (await readdir(folder, { withFileTypes: true })).filter((entry) => (entry.isFile() && entry.name.endsWith(".md")) || entry.name === "routine.json").map((entry) => entry.name);
-      return Promise.all(files.map(async (file) => ({ file, content: (await readFile(insideRoutines(routine, file), "utf8")).slice(0, 120_000) })));
-    })();
+    const { files: contents } = await loadRoutine(routine);
     return { content: [{ type: "text", text: JSON.stringify({ routine, files: contents }) }], structuredContent: { routine, files: contents } };
   }
   if (name === "write_proposal_result") {
-    const jobFile = safeSegment(args.jobFile);
+    const jobFile = safeProposalSegment(args.jobFile);
     if (!jobFile || !jobFile.endsWith(".md")) throw Error("A safe Markdown job filename is required.");
-    const output = ["# Proposal result", "", "## Proposal", String(args.proposal || ""), "", "## Screening answers", String(args.screeningAnswers || ""), "", "## Research notes", String(args.researchNotes || ""), "", "## Human review", "", "Do not submit until the selected profile, proposal, answers, links, attachments, pricing, and Upwork destination have been reviewed by a person.", ""].join("\n");
-    const outputFile = insideRoutines(routine, jobFile.replace(/\.md$/, ".result.md"));
-    if (usesBlobStorage()) await writeRoutineResultToBlob(routine, jobFile.replace(/\.md$/, ".result.md"), output);
-    else { await mkdir(folder, { recursive: true }); await writeFile(outputFile, output, { mode: 0o600 }); }
-    return { content: [{ type: "text", text: `Saved ${path.basename(outputFile)} for human review.` }], structuredContent: { file: path.basename(outputFile), reviewRequired: true } };
+    for (const field of ["proposal", "screeningAnswers", "researchNotes"]) if (typeof args[field] !== "string" || String(args[field]).length > 160_000) throw Error("Proposal sections must be text of at most 160,000 characters.");
+    return withRoutineLock(routine, async () => {
+      const { files, summary } = await loadRoutine(routine);
+      const job = requireRoutineJob(summary, jobFile);
+      if (job.hasResult) throw Error("This job already has a saved proposal. Review or edit it in the dashboard; existing drafts are never overwritten by the writer.");
+      const output = serializeProposalResult({ proposal: String(args.proposal), screeningAnswers: String(args.screeningAnswers), researchNotes: String(args.researchNotes) });
+      await writeRoutineFiles(routine, [{ name: job.resultFile, content: output }]);
+      await updateRoutineJob(routine, files, jobFile, { status: "draft", hasResult: true, error: undefined, updatedAt: new Date().toISOString() });
+      return { content: [{ type: "text", text: `Saved ${job.resultFile} for human review.` }], structuredContent: { file: job.resultFile, reviewRequired: true } };
+    });
   }
   throw Error("Unknown MCP tool.");
 }

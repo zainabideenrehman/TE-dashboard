@@ -8,13 +8,15 @@
     "start": "next start --hostname 127.0.0.1",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --conditions=react-server --import tsx --test tests/parser.test.ts tests/extra-parser.test.ts tests/employees.test.ts tests/service.test.ts tests/workflow.test.ts tests/hr-review-proxy.test.mjs tests/upwork.test.ts tests/hosted.test.ts tests/auth.test.ts",
+    "test": "node --conditions=react-server --import tsx --test tests/*.test.ts tests/*.test.mjs",
     "test:smoke": "node --import tsx tests/http-smoke.ts",
     "share:hr": "node scripts/hr-review.mjs"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.3",
+    "@types/better-sqlite3": "^9.6.0",
     "@vercel/blob": "^2.9.0",
+    "better-sqlite3": "^13.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "googleapis": "^160.0.0",

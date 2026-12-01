@@ -200,7 +200,7 @@ test("explicit Applied Jobs column bounds allow wide allocation without reading 
     return {data:{sheets:[{properties:{sheetId:0,title:"Applied Jobs",sheetType:"GRID",gridProperties:{rowCount:1007,columnCount:61}},...(params.ranges?{data:[{startRow:0,startColumn:1,rowData:[{values:[{formattedValue:"Demo job",hyperlink:"https://www.upwork.com/jobs/~demo"}]}]}]}:{})}]}};
   },values:{async get(params){calls.push(params.range);return {data:{values:fixture()}};}}}};
   const client=createGoogleClient(async()=>api);
-  await assert.rejects(()=>client.grid("demo","Applied Jobs"),/safety bounds/);
+  await assert.rejects(()=>client.grid("demo","Applied Jobs"),/52 columns/);
   await client.grid("demo","Applied Jobs",undefined,45);
   assert.deepEqual(calls,["'Applied Jobs'!A1:AS3000"]);
   assert.equal((await client.profileLinks!("demo","Applied Jobs",[1]))["1:1"].urls[0],"https://www.upwork.com/jobs/~demo");

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the TE Dashboard feature branch for updates
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=2min
+RandomizedDelaySec=15s
+Unit=te-dashboard-update.service
+
+[Install]
+WantedBy=timers.target

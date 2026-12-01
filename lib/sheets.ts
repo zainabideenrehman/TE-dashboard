@@ -306,9 +306,12 @@ export function createGoogleClient(
           throw Error(
             "Selected tab is missing, excluded, or no longer a grid tab. Inspect the source again.",
           );
-        if ((metadata.rowCount || 0) > 3000 || ((metadata.columnCount || 0) > 52 && lastColumn === undefined))
+        // Google Sheets rowCount includes formatted/empty grid rows. Keep the
+        // read bounded to the first 3,000 rows below, but do not reject a tab
+        // merely because its grid metadata is larger than that bound.
+        if ((metadata.columnCount || 0) > 52 && lastColumn === undefined)
           throw Error(
-            "Tab exceeds the MVP safety bounds of 3000 rows and 52 columns. Use a smaller operational tab; data will not be truncated silently.",
+            "Tab exceeds the MVP safety bound of 52 columns. Use an explicit column mapping; rows are safely limited to the first 3000.",
           );
         if (lastColumn !== undefined && (!Number.isInteger(lastColumn) || lastColumn < 1 || lastColumn > 60)) throw Error("Invalid approved column bound.");
         let endColumn = "AZ";

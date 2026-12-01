@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable @next/next/no-img-element */
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -9,6 +10,9 @@ import {
   ArrowUpRight,
   Layers,
   BarChart3,
+  MessageSquare,
+  Menu,
+  X,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { UpworkAnalytics } from "./upwork-analytics";
@@ -23,7 +27,7 @@ import { AttendanceSummary } from "./attendance-summary";
 import type { Mapping, Parsed, Registry, Source } from "@/lib/domain";
 import { structureDiff } from "@/lib/parser";
 import { Integrations } from "./integrations";
-type Page = "Overview" | "Employees" | "Attendance" | "Data Sources" | "Upwork BD" | "Integrations";
+type Page = "Overview" | "Employees" | "Attendance" | "Data Sources" | "Upwork BD" | "Integrations" | "Local Chat";
 async function request(payload?: unknown) {
   const response = await fetch(
     "/api/dashboard",
@@ -45,6 +49,7 @@ export function Dashboard({
   initialPage?: Page;
 }) {
   const [page] = useState<Page>(initialPage),
+    [mobileNavigation, setMobileNavigation] = useState(false),
     [data, setData] = useState<Registry & { mode?: string; reviewOnly?: boolean; configurationReadOnly?: boolean }>({ sources: [] }),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
@@ -156,9 +161,9 @@ export function Dashboard({
   return (
     <div className="min-h-screen lg:flex">
       <aside className="border-b border-white/10 bg-slate-950 p-5 text-white lg:fixed lg:inset-y-0 lg:w-64 lg:overflow-y-auto lg:border-b-0 lg:p-6">
-        <div className="flex items-center gap-3 mb-10">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-teal-300 text-slate-950">
-            <Layers size={23} />
+        <div className="flex items-center gap-3 lg:mb-10">
+          <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-white">
+            <img src="/brand/logo.jpg" alt="TechEmulsion" width="40" height="40" className="size-full object-cover" />
           </span>
           <div className="font-bold text-sm">
             AGENCY
@@ -166,11 +171,12 @@ export function Dashboard({
               Command Center
             </span>
           </div>
+          <button type="button" className="ml-auto rounded-lg border border-white/15 p-2 text-slate-200 lg:hidden" aria-label="Toggle workspace navigation" aria-expanded={mobileNavigation} aria-controls="workspace-navigation" onClick={() => setMobileNavigation(value => !value)}>{mobileNavigation ? <X size={20} /> : <Menu size={20} />}</button>
         </div>
-        <p className="text-[10px] tracking-widest text-slate-400 mb-4">
+        <p className={`${mobileNavigation ? "mt-6" : "hidden"} text-[10px] tracking-widest text-slate-400 mb-4 lg:block`}>
           WORKSPACE
         </p>
-        <nav className="flex flex-wrap gap-2 lg:block">
+        <nav id="workspace-navigation" aria-label="Workspace navigation" className={`${mobileNavigation ? "flex" : "hidden"} flex-wrap gap-2 lg:block`}>
           {(
             [
               { name: "Overview", icon: LayoutDashboard },
@@ -179,6 +185,7 @@ export function Dashboard({
               { name: "Upwork BD", icon: BarChart3 },
               { name: "Data Sources", icon: Database },
               { name: "Integrations", icon: Layers },
+              { name: "Local Chat", icon: MessageSquare },
             ] as const
           ).filter(({ name }) => !data.reviewOnly || (name !== "Data Sources" && name !== "Upwork BD")).map(({ name, icon: Icon }) => (
             <Link
@@ -190,6 +197,8 @@ export function Dashboard({
                     ? "/data-sources"
                     : name === "Integrations"
                       ? "/integrations"
+                      : name === "Local Chat"
+                        ? "/chat"
                       : `/people/${name.toLowerCase()}`
               }
               aria-current={page === name ? "page" : undefined}
@@ -204,7 +213,7 @@ export function Dashboard({
             </Link>
           ))}
         </nav>
-        <form action="/api/auth/logout" method="post" className="mt-6"><button className="text-sm text-slate-300 hover:text-white">Sign out</button></form>
+        <form action="/api/auth/logout" method="post" className={`${mobileNavigation ? "block" : "hidden"} mt-6 lg:block`}><button className="text-sm text-slate-300 hover:text-white">Sign out</button></form>
         <div className="mt-10 hidden space-y-3 border-t border-white/10 pt-6 text-xs text-slate-400 lg:block">
           <p>COMING LATER</p>
           <p>Finance · BD · Development</p>
@@ -223,21 +232,24 @@ export function Dashboard({
             {page === "Employees" || page === "Attendance" ? "People / " : ""}
             {page}
           </span>
+          <div className="flex items-center gap-3">
+          {page === "Upwork BD" && <button className="text-xs font-medium text-slate-500 hover:text-teal-700 disabled:opacity-50" disabled={busy} onClick={() => void load()}>Refresh source data</button>}
           <span className="badge">
-            {data.reviewOnly ? "HR review ? " : ""}{data.mode === "GOOGLE" ? "Google Sheets" : "Synthetic demo data"}
+            {loading ? "Loading sources…" : <>{data.reviewOnly ? "HR review ? " : ""}{data.mode === "GOOGLE" ? "Google Sheets" : "Synthetic demo data"}</>}
           </span>
+          </div>
         </header>
         <div className="p-5 md:p-9 max-w-[1500px] mx-auto">
-          <div className="flex flex-wrap items-start justify-between gap-4 mb-7">
+          {page !== "Upwork BD" && <div className="flex flex-wrap items-start justify-between gap-4 mb-7">
             <div>
               <h1 className="tracking-tight">{page === "Overview" ? "Your agency, at a glance" : page}</h1>
               <p className="muted mt-2">
                 {page === "Overview"
                   ? "A shared view of your people, attendance, and connected sources."
-                  : page === "Upwork BD" ? "Proposal activity, recorded outcomes, bidder performance and connects." : page === "Data Sources"
+                  : page === "Data Sources"
                     ? "Connect, inspect, and approve your spreadsheet mappings."
                     : page === "Integrations"
-                      ? "Turn reviewed opportunities into profile-specific, editable proposal drafts."
+                      ? "Manage AI connections. Find jobs and review proposals in Apply Jobs."
                     : "People and attendance from published source mappings."}
               </p>
             </div>
@@ -248,8 +260,8 @@ export function Dashboard({
             >
               Reload dashboard <ArrowUpRight size={14} className="ml-2" />
             </Button>
-          </div>
-          {data.mode !== "GOOGLE" && (
+          </div>}
+          {!loading && data.mode === "DEMO" && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 mb-6">
               SYNTHETIC DEMO · All names and attendance are fictional. The
               directory and calendar are preloaded. Try inspecting, previewing,
@@ -265,11 +277,14 @@ export function Dashboard({
               {error}
             </div>
           )}
-          {loading ? (
+          {page === "Upwork BD" && !data.reviewOnly && <>
+            {loading && <p role="status" className="mb-4 text-sm text-slate-500">Loading source jobs… Saved proposals are available while Sheets refreshes.</p>}
+            <UpworkAnalytics sources={data.sources} />
+          </>}
+          {loading ? page === "Upwork BD" ? null : (
             <p role="status">Loading workspace…</p>
           ) : (
             <>
-              {page === "Upwork BD" && !data.reviewOnly && <UpworkAnalytics sources={data.sources} />}
               {page === "Integrations" && !data.reviewOnly && <Integrations sources={data.sources} mode="settings" />}
               {page === "Overview" && (
                 <>
@@ -1079,7 +1094,7 @@ export function Dashboard({
           )}
           <footer className="text-xs text-slate-400 mt-10">
             Agency Command Center ·{" "}
-            {data.mode === "GOOGLE"
+            {loading ? "Loading connected sources…" : data.mode === "GOOGLE"
               ? "Google Sheets read-only"
               : "Synthetic demo workspace"}{" "}
             · Local registry

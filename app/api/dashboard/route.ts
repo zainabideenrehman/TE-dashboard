@@ -1,7 +1,7 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import { store } from "@/lib/store";
 import { executeAction, refresh } from "@/lib/service";
-import { authorized } from "@/lib/auth";
+import { authorized, dashboardOrigin as localOrigin } from "@/lib/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,23 +11,6 @@ function failure(error: unknown) {
     { error: error instanceof Error ? error.message : "Request failed." },
     { status: 400, headers },
   );
-}
-function localOrigin(req: NextRequest) {
-  if (process.env.VERCEL) {
-    const configured = process.env.DASHBOARD_ORIGIN;
-    const origin = configured && new URL(configured);
-    if (!origin || origin.protocol !== "https:" || origin.origin !== configured)
-      throw Error("Configure the protected dashboard HTTPS origin.");
-    if (req.headers.get("host") !== origin.host)
-      throw Error("Unrecognized dashboard host.");
-    return origin.origin;
-  }
-  // Next.js can normalize req.nextUrl to localhost even when the browser uses
-  // 127.0.0.1. Use the actual Host header, restricted to loopback hosts.
-  const host = req.headers.get("host") || "";
-  if (!/^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host))
-    throw Error("This development server accepts localhost requests only.");
-  return req.nextUrl.protocol + "//" + host;
 }
 export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: "Please sign in." }, { status: 401, headers });

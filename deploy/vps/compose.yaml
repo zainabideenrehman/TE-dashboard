@@ -1,0 +1,53 @@
+services:
+  dashboard:
+    build:
+      context: ../..
+      dockerfile: deploy/vps/Dockerfile
+      args:
+        APP_REVISION: ${TE_DASHBOARD_REVISION:-unknown}
+    image: ${TE_DASHBOARD_IMAGE:-te-dashboard:personal-vps}
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"
+    ports:
+      - "127.0.0.1:3100:3000"
+    env_file:
+      - ${TE_DASHBOARD_STATE_DIR:?Set TE_DASHBOARD_STATE_DIR}/runtime.env
+    environment:
+      NODE_ENV: production
+      NEXT_TELEMETRY_DISABLED: "1"
+      LOCAL_CLI_CHAT_ENABLED: "true"
+      CHAT_DB_PATH: /app/.data/chat.sqlite
+      LOCAL_CHAT_WORKSPACES: /app/workspaces
+      PROPOSAL_KNOWLEDGE_DIR: /app/proposal-knowledge
+      LOCAL_CLAUDE_ALLOW_TOOLS: "false"
+      TE_DASHBOARD_DEPLOYMENT_LOCK: /app/.data/deployment-drain
+    volumes:
+      - ${TE_DASHBOARD_STATE_DIR}/data:/app/.data
+      - ${TE_DASHBOARD_STATE_DIR}/key:/app/key:ro
+      - ${TE_DASHBOARD_STATE_DIR}/proposals:/app/proposal-knowledge/proposals
+      - ${TE_DASHBOARD_STATE_DIR}/workspaces:/app/workspaces
+      # Only the official CLIs manage authentication in this private volume.
+      - cli-home:/home/node
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,size=128m,mode=1777
+      - /app/.next/cache:rw,nosuid,size=128m,uid=1000,gid=1000
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1536m
+    cpus: 1.5
+    pids_limit: 256
+    stop_grace_period: 20s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+
+volumes:
+  cli-home:
