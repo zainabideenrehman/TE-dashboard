@@ -38,3 +38,13 @@ test("excerpt retrieval includes relevant late paragraphs and marks excerpts exp
   const excerpt = evidenceExcerpt(text, "Stripe webhook idempotency", 1000);
   assert.match(excerpt.text, /unique payment key/); assert.ok(excerpt.truncated); assert.ok(excerpt.text.length <= 1100);
 });
+
+test("internal document planning notes do not suppress a public project's documented links", async () => {
+  const entry = project("Public App");
+  const pack = await buildCatalogKnowledge("Stripe", "ZAIN", files, { mode: "manual", projectIds: [entry.projectId] }, { catalog: async () => ({ projects: [entry], warnings: [] }), readCases: async () => ({ documents: [{ fileId: "synthetic", name: "technical.md", url: entry.caseStudyUrls[0], text: "# Public App\n**Sharing note.** A section lists hardening items for internal planning. Remove that section before sharing this document outside the team.\n\nStripe integration capability.", truncated: false }], warnings: [] }) });
+  assert.equal(pack.evidence.studies[0].confidential, false);
+  assert.ok(pack.evidence.studies[0].demoLinks?.length);
+  const privatePack = await buildCatalogKnowledge("Stripe", "ZAIN", files, { mode: "manual", projectIds: [entry.projectId] }, { catalog: async () => ({ projects: [entry], warnings: [] }), readCases: async () => ({ documents: [{ fileId: "synthetic", name: "business.md", url: entry.caseStudyUrls[0], text: "# Public App\n**Client:** confidential under NDA\nDocumented technical capability.", truncated: false }], warnings: [] }) });
+  assert.equal(privatePack.evidence.studies[0].confidential, true);
+  assert.deepEqual(privatePack.evidence.studies[0].links, []);
+});

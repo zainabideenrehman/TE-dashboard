@@ -53,7 +53,12 @@ export async function buildCatalogKnowledge(jobContent: string, profile: Proposa
     const repoEvidence = matched ? studyEvidence(matched) : undefined;
     const cases = await deps.readCases(project);
     rules.evidence.warnings.push(...project.issues.map(issue => `${project.name}: ${issue}`), ...cases.warnings.map(warning => `${project.name}: ${warning}`));
-    const confidential = !!repoEvidence?.confidential || /\bconfidential\b|\binternal\b/i.test(`${project.vertical || ""} ${project.summary || ""} ${cases.documents.map(doc => doc.text.slice(0, 1200)).join(" ")}`);
+    // A restriction on sharing an internal document/section is not proof that
+    // the public project itself is confidential. Keep project-level labels
+    // separate; document restrictions still apply to every client-facing claim.
+    const confidential = !!repoEvidence?.confidential
+      || /\bconfidential\b|\binternal[ -](?:only|tool|crm|dashboard|platform|project)\b/i.test(`${project.vertical || ""} ${project.summary || ""}`)
+      || cases.documents.some(doc => /(?:^|\n)\s*(?:#{1,6}\s+)?(?:\*\*)?(?:client|project|confidentiality|classification)(?:\*\*)?\s*[:.][^\n]{0,120}\b(?:confidential|under nda|internal only)\b/i.test(doc.text.slice(0, 1200)));
     const website = confidential ? [] : project.websiteUrls;
     const demos = confidential ? [] : project.demoUrls;
     const metadata = JSON.stringify({ name: project.name, vertical: project.vertical, category: project.category, summary: project.summary, idealCustomer: project.icp, year: project.year, whyWon: project.whyWon, updatedAt: project.updatedAt, status: project.status, websiteUrls: website, demoUrls: demos, source: project.source, selectedBy: selection.mode, confidential }, null, 2);
