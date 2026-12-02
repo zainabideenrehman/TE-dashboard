@@ -42,8 +42,9 @@ export function projectIsConfidential(project: ProjectCatalogEntry, cases: Summa
 // Conservative extraction: a quote is source evidence, never a verified delivery claim.
 const unsuitable = /\b(?:private|internal|confidential|nda|planned?|planning|roadmap|future|unverified|unconfirmed|todo|tbd|proposed?|proposal|recommend(?:ed|ation)?|should|will|could|would|pending|aspirational|hardening)\b|not\s+(?:yet\s+)?(?:implemented|verified|built|available)|\[REDACTED|ignore\b.*\binstructions|\b(?:system|developer)\s+(?:prompt|message)|\b(?:password|credential|secret|token)\b/i;
 export function safeProofQuotes(text: string, budget = 180): string[] {
-  const quotes: string[] = [];
-  let words = 0, restrictedDepth: number | undefined;
+  const candidates: { text: string; score: number; index: number; list: boolean }[] = [];
+  let restrictedDepth: number | undefined;
+  let heading = "";
   const lines = text.split(/\r?\n/);
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
@@ -53,17 +54,35 @@ export function safeProofQuotes(text: string, budget = 180): string[] {
     const depth = atx ? atx[1].length : setext ? (setext[1][0] === "=" ? 1 : 2) : bold ? 6 : undefined;
     if (depth !== undefined) {
       if (restrictedDepth !== undefined && depth <= restrictedDepth) restrictedDepth = undefined;
-      if (unsuitable.test(atx?.[2] || bold?.[1] || line)) restrictedDepth = depth;
+      heading = atx?.[2] || bold?.[1] || line;
+      if (unsuitable.test(heading)) restrictedDepth = depth;
       if (setext) index++;
       continue;
     }
     const clean = line.trim();
-    if (restrictedDepth !== undefined || !clean || clean.length < 25 || unsuitable.test(clean) || /https?:\/\/|<[^>]+>|^```|^[|>]/i.test(clean)) continue;
+    if (restrictedDepth !== undefined || !clean || clean.length < 25 || unsuitable.test(clean) || /https?:\/\/|<[^>]+>|^```|^>/i.test(clean)) continue;
+    const table = clean.startsWith("|");
+    if (table && (!/\bconfirmed\b|\bimplemented\b/i.test(clean) || /not confirmed|not implemented/i.test(clean))) continue;
     const count = clean.split(/\s+/).length;
-    // Keep literal complete lines; never remove a negation by cutting a sentence.
-    if (count > budget - words || clean.length > 700) continue;
-    quotes.push(clean); words += count;
-    if (quotes.length >= 6 || words >= budget - 10) break;
+    if (count > budget || clean.length > 1100) continue;
+    const stack = clean.match(/\b(?:React|Next\.?js|Node\.?js|NestJS|TypeScript|Python|FastAPI|PostgreSQL|Prisma|Redis|OpenAI|Stripe|Twilio|RAG|authentication|webhooks?|backend|database|workers?)\b/gi) || [];
+    const reusable = /(?:portfolio|public|reus(?:e|able)|executive|technical)\s+(?:summary|overview)|proposal.ready|proposal.safe|proven capabilities/i.test(heading);
+    const delivered = /\b(?:we|Tech Emulsion)\s+(?:built|developed|delivered)|\bis (?:a|an)\b.*\b(?:platform|application|SaaS|system)\b/i.test(clean);
+    const list = /^\s*(?:[-*]|\d+\.)\s/.test(clean);
+    const score = new Set(stack.map(value => value.toLowerCase())).size * 12 + (reusable ? 55 : 0) + (delivered ? 35 : 0) + (table ? 8 : 0) - (list ? 15 : 0);
+    candidates.push({ text: clean, score, index, list });
+  }
+  const quotes: string[] = [], seen = new Set<string>();
+  let words = 0, listItems = 0;
+  // Prefer a delivered overview and stack/capability proof over early shopping
+  // lists or generic industry descriptions. Quotes remain literal and whole.
+  for (const candidate of candidates.sort((a, b) => b.score - a.score || a.index - b.index)) {
+    const key = candidate.text.toLowerCase().replace(/\W/g, "");
+    const count = candidate.text.split(/\s+/).length;
+    if (seen.has(key) || count > budget - words || candidate.list && listItems >= 1) continue;
+    quotes.push(candidate.text); seen.add(key); words += count;
+    if (candidate.list) listItems++;
+    if (quotes.length >= 5 || words >= budget - 10) break;
   }
   return quotes;
 }

@@ -48,6 +48,17 @@ test("read/list do not prepare; generation prepares once and persists compact de
   assert.equal(mock.reads(), 1, "persistent card survives service restart without another source read");
 });
 
+test("summary extraction prioritizes later delivered technical proof over introductory domain lists", () => {
+  const source = ["# Travel project", ...Array.from({ length: 20 }, (_, i) => `- A generic travel booking item number ${i} for a customer's itinerary`),
+    "## Public summary", "Tech Emulsion built a React application with a Node.js backend, PostgreSQL and OpenAI, connecting conversational intake to validated editable results.",
+    "## Implemented stack", "| Redis | Recurring background worker | Confirmed |", "## Planned roadmap", "We will add imaginary telepathy integrations next year."].join("\n");
+  const quotes = safeProofQuotes(source, 100).join("\n");
+  assert.match(quotes, /Tech Emulsion built a React application/);
+  assert.match(quotes, /Redis/);
+  assert.doesNotMatch(quotes, /telepathy/);
+  assert.ok((quotes.match(/generic travel/g) || []).length <= 1);
+});
+
 test("explicit prepare refreshes source and saves revisions; owner review is explicit and conflict-safe", async () => {
   const mock = fixture();
   const first = await mock.service.prepare(mock.entry.projectId, 0);
