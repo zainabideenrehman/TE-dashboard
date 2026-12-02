@@ -1,7 +1,7 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
-import { store } from "@/lib/store";
-import { executeAction, refresh } from "@/lib/service";
-import { authorized, dashboardOrigin as localOrigin } from "@/lib/auth";
+import { executeAction } from "@/lib/service";
+import { readDashboardSnapshot, refreshDashboardSnapshot } from "@/lib/dashboard-cache";
+import { authorized, sessionExpiresAt, dashboardOrigin as localOrigin } from "@/lib/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,23 +16,8 @@ export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: "Please sign in." }, { status: 401, headers });
   try {
     localOrigin(req);
-    const registry = await store().read();
-    // Employee sources refresh first, so attendance can use their stable IDs.
-    const ordered = [...registry.sources].sort(
-      (a, b) =>
-        Number(a.dataType === "attendance") -
-        Number(b.dataType === "attendance"),
-    );
-    for (const source of ordered)
-      if (source.version) await refresh(source.sourceId);
-    return NextResponse.json(
-      {
-        ...(await store().read()),
-        mode: process.env.DATA_MODE === "GOOGLE" ? "GOOGLE" : "DEMO",
-        configurationReadOnly: !!process.env.VERCEL,
-      },
-      { headers },
-    );
+    const expires = sessionExpiresAt(req);
+    return NextResponse.json({ ...await readDashboardSnapshot(), sessionExpiresAt: expires }, { headers });
   } catch (e) {
     return failure(e);
   }
@@ -50,7 +35,14 @@ export async function POST(req: NextRequest) {
     const body: unknown = JSON.parse(raw);
     if (!body || Array.isArray(body) || typeof body !== "object")
       throw Error("Invalid request.");
-    if (process.env.VERCEL && (body as Record<string, unknown>).action !== "refresh")
+    const action = (body as Record<string, unknown>).action;
+    if (action === "refreshAll") {
+      const force = (body as Record<string, unknown>).force;
+      if (typeof force !== "boolean") throw Error("Choose automatic or forced refresh explicitly.");
+      const expires = sessionExpiresAt(req);
+      return NextResponse.json({ ...await refreshDashboardSnapshot(force), sessionExpiresAt: expires }, { headers });
+    }
+    if (process.env.VERCEL && action !== "refresh")
       throw Error("Hosted source configuration is read-only. Publish mapping changes from the reviewed local registry.");
     const result = await executeAction(body as Record<string, unknown>);
     const failed = result && typeof result === "object" && "error" in result;

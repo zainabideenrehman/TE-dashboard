@@ -77,6 +77,14 @@ export function sessionEmail(token?: string): string | undefined {
 export function authorized(req: NextRequest) {
   return !authRequired() || !!sessionEmail(req.cookies.get(cookieName)?.value);
 }
+// Public expiry metadata only; the signed cookie itself never leaves the
+// server. This prevents an in-memory UI snapshot outliving its login session.
+export function sessionExpiresAt(req: NextRequest): number | undefined {
+  if (!authRequired()) return;
+  const token = req.cookies.get(cookieName)?.value;
+  if (!sessionEmail(token)) return;
+  return JSON.parse(Buffer.from(token!.split(".")[0], "base64url").toString()).exp;
+}
 export function verifyPassword(email: string, password: string) {
   const list = accounts();
   const account = list.find(a => a.email === email.trim().toLowerCase());

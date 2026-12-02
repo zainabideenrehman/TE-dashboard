@@ -13,8 +13,8 @@ try {
   const body = Buffer.from(JSON.stringify({ email: account.email, revision: sign(account.hash), exp: Date.now() + 5 * 60_000, nonce: randomBytes(16).toString("hex") })).toString("base64url");
   const cookie = `agency_session=${body}.${sign(body)}`;
   const checks = [];
-  async function check(route, expected, authenticated = false, method = "GET") {
-    const response = await fetch(new URL(route, base), { method, redirect: "manual", signal: AbortSignal.timeout(240_000), headers: { host: origin.host, origin: origin.origin, ...(authenticated ? { cookie } : {}), ...(method === "POST" ? { "content-type": "application/json" } : {}) }, ...(method === "POST" ? { body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) } : {}) });
+  async function check(route, expected, authenticated = false, method = "GET", payload) {
+    const response = await fetch(new URL(route, base), { method, redirect: "manual", signal: AbortSignal.timeout(240_000), headers: { host: origin.host, origin: origin.origin, ...(authenticated ? { cookie } : {}), ...(method === "POST" ? { "content-type": "application/json" } : {}) }, ...(method === "POST" ? { body: JSON.stringify(payload || { jsonrpc: "2.0", id: 1, method: "tools/list" }) } : {}) });
     if (response.status !== expected) throw Error(`${route} returned ${response.status}; expected ${expected}.`);
     checks.push({ route, status: response.status, authenticated });
     return response;
@@ -28,11 +28,25 @@ try {
   const routines = await (await check("/api/integrations/routines", 200, true)).json();
   const cli = await (await check("/api/chat/status", 200, true)).json();
   await check("/api/chat/conversations", 200, true);
-  const dashboard = await (await check("/api/dashboard", 200, true)).json();
+  const firstStart = performance.now();
+  let dashboard = await (await check("/api/dashboard", 200, true)).json();
+  const snapshotReadMs = Math.round(performance.now() - firstStart);
+  const repeatStart = performance.now();
+  const repeat = await (await check("/api/dashboard", 200, true)).json();
+  const repeatSnapshotReadMs = Math.round(performance.now() - repeatStart);
+  if (JSON.stringify(dashboard.sources) !== JSON.stringify(repeat.sources)) throw Error("A cached snapshot read changed source data or timestamps.");
+  if (!dashboard.cache || !repeat.cache) throw Error("Dashboard cache metadata is missing.");
+  let forcedRefreshMs;
+  if (process.argv.includes("--refresh")) {
+    const refreshStart = performance.now();
+    dashboard = await (await check("/api/dashboard", 200, true, "POST", { action: "refreshAll", force: true })).json();
+    forcedRefreshMs = Math.round(performance.now() - refreshStart);
+    if (dashboard.cache?.needsRefresh) throw Error("Forced refresh did not update the snapshot's daily check.");
+  }
   const catalog = await (await check("/api/project-catalog", 200, true)).json();
   const sources = dashboard.sources || [];
   const jobs = (routines.summaries || []).flatMap(summary => summary.jobs);
-  console.log(JSON.stringify({ checks, mode: dashboard.mode, sources: sources.length, sourceErrors: sources.filter(source => source.error).map(source => ({ sourceId: source.sourceId, error: source.error })), relevantJobs: sources.flatMap(source => source.data?.upworkKnowledge || []).filter(record => record.kind === "relevant-jobs").length, savedDrafts: jobs.filter(job => job.hasResult).length, projectCatalog: { projects: catalog.projects.length, withCaseStudies: catalog.projects.filter(project => project.caseStudyUrls.length || project.technicalCaseStudyUrls.length).length, withDemos: catalog.projects.filter(project => project.demoUrls.length).length }, cli: (cli.statuses || []).map(status => ({ model: status.model, installed: status.installed, loggedIn: status.loggedIn })) }, null, 2));
+  console.log(JSON.stringify({ checks, mode: dashboard.mode, sources: sources.length, sourceErrors: sources.filter(source => source.error).map(source => ({ sourceId: source.sourceId, error: source.error })), cache: { snapshotReadMs, repeatSnapshotReadMs, forcedRefreshMs, ...dashboard.cache }, attendanceRecords: sources.flatMap(source => source.data?.attendance || []).length, attendanceMonths: [...new Set(sources.flatMap(source => source.data?.attendance || []).map(record => record.date.slice(0, 7)))].sort(), appliedRecords: sources.flatMap(source => source.data?.upwork || []).length, relevantJobs: sources.flatMap(source => source.data?.upworkKnowledge || []).filter(record => record.kind === "relevant-jobs").length, savedDrafts: jobs.filter(job => job.hasResult).length, projectCatalog: { projects: catalog.projects.length, withCaseStudies: catalog.projects.filter(project => project.caseStudyUrls.length || project.technicalCaseStudyUrls.length).length, withDemos: catalog.projects.filter(project => project.demoUrls.length).length }, cli: (cli.statuses || []).map(status => ({ model: status.model, installed: status.installed, loggedIn: status.loggedIn })) }, null, 2));
   if (sources.some(source => source.error)) process.exitCode = 1;
 } catch (error) {
   // Never include full response bodies or environment/configuration in errors.

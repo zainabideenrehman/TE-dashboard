@@ -1,6 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import {
   LayoutDashboard,
@@ -24,7 +24,8 @@ import { EmployeeProfile } from "./employee-profile";
 import { sharedBankHolidays } from "@/lib/attendance-view";
 import { AttendanceCalendar } from "./attendance-calendar";
 import { AttendanceSummary } from "./attendance-summary";
-import type { Mapping, Parsed, Registry, Source } from "@/lib/domain";
+import type { Mapping, Parsed, Source } from "@/lib/domain";
+import { useDashboardData } from "./use-dashboard-data";
 import { structureDiff } from "@/lib/parser";
 import { Integrations } from "./integrations";
 type Page = "Overview" | "Employees" | "Attendance" | "Data Sources" | "Upwork BD" | "Integrations" | "Local Chat";
@@ -50,9 +51,7 @@ export function Dashboard({
 }) {
   const [page] = useState<Page>(initialPage),
     [mobileNavigation, setMobileNavigation] = useState(false),
-    [data, setData] = useState<Registry & { mode?: string; reviewOnly?: boolean; configurationReadOnly?: boolean }>({ sources: [] }),
-    [loading, setLoading] = useState(true),
-    [busy, setBusy] = useState(false),
+    [acting, setBusy] = useState(false),
     [error, setError] = useState(""),
     [department, setDepartment] = useState("All"),
     [employment, setEmployment] = useState("All"),
@@ -68,25 +67,8 @@ export function Dashboard({
     [tabs, setTabs] = useState<{ id: number; name: string }[]>([]),
     [checked, setChecked] = useState<number[]>([]),
     [kind, setKind] = useState("employees");
-  const load = useCallback(async () => {
-    setBusy(true);
-    try {
-      setData(await request());
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setLoading(false);
-      setBusy(false);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  useEffect(() => {
-    if (page !== "Upwork BD") return;
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 60000);
-    return () => window.clearInterval(timer);
-  }, [load, page]);
+  const { data, loading, refreshing, error: loadError, reload: load, refresh: refreshSources } = useDashboardData();
+  const busy = acting || refreshing || loading;
   async function act(payload: Record<string, unknown>) {
     setBusy(true);
     setError("");
@@ -233,7 +215,7 @@ export function Dashboard({
             {page}
           </span>
           <div className="flex items-center gap-3">
-          {page === "Upwork BD" && <button className="text-xs font-medium text-slate-500 hover:text-teal-700 disabled:opacity-50" disabled={busy} onClick={() => void load()}>Refresh source data</button>}
+          {page === "Upwork BD" && <button className="text-xs font-medium text-slate-500 hover:text-teal-700 disabled:opacity-50" disabled={busy} onClick={() => void refreshSources()}>{refreshing ? "Refreshing Sheets…" : "Refresh source data"}</button>}
           <span className="badge">
             {loading ? "Loading sources…" : <>{data.reviewOnly ? "HR review ? " : ""}{data.mode === "GOOGLE" ? "Google Sheets" : "Synthetic demo data"}</>}
           </span>
@@ -256,9 +238,9 @@ export function Dashboard({
             <Button
               variant="outline"
               disabled={busy}
-              onClick={() => void load()}
+              onClick={() => void refreshSources()}
             >
-              Reload dashboard <ArrowUpRight size={14} className="ml-2" />
+              {refreshing ? "Refreshing Sheets…" : "Refresh source data"} <ArrowUpRight size={14} className="ml-2" />
             </Button>
           </div>}
           {!loading && data.mode === "DEMO" && (
@@ -269,12 +251,16 @@ export function Dashboard({
               mappings only.
             </div>
           )}
-          {error && (
+          {!loading && data.cache && <div role="status" className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
+            <span>{data.cache.oldestRefresh ? `Oldest source refresh: ${new Date(data.cache.oldestRefresh).toLocaleString()}` : "Waiting for the first successful source refresh."} · {refreshing ? "Refreshing in the background; saved data stays available." : "Cached real data · Refresh manually for newer Sheet changes."}</span>
+            {data.cache.sourceErrors > 0 && <span className="font-medium text-amber-800">{data.cache.sourceErrors} source(s) need attention. Last-good data retained; check Data Sources.</span>}
+          </div>}
+          {(error || loadError) && (
             <div
               role="alert"
               className="bg-red-50 text-red-800 p-4 rounded-lg mb-5"
             >
-              {error}
+              {error || loadError} {loadError && <button className="ml-2 underline" disabled={busy} onClick={() => void load()}>Retry loading</button>}
             </div>
           )}
           {page === "Upwork BD" && !data.reviewOnly && <>

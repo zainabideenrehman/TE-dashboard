@@ -33,6 +33,20 @@ test("hosted registry drops deployment data, serializes cache updates, rolls bac
     assert.equal((await GET(new NextRequest("https://dashboard.example.com/api/dashboard"))).status, 401);
     const denied = await GET(new NextRequest("https://other.example.com/api/dashboard", {headers:{host:"other.example.com",cookie}}));
     assert.equal(denied.status, 400);
+    const before = await registry.read();
+    const cached = await GET(new NextRequest("https://dashboard.example.com/api/dashboard", {headers:{host:"dashboard.example.com",cookie}}));
+    assert.equal(cached.status, 200);
+    assert.equal(cached.headers.get("cache-control"), "no-store");
+    const payload = await cached.json();
+    assert.deepEqual(payload.sources, before.sources);
+    assert.equal(payload.cache.needsRefresh, true);
+    assert.ok(payload.sessionExpiresAt > Date.now());
+    assert.deepEqual(await registry.read(), before); // No Google reads or writes on GET.
+    for (const origin of ["https://other.example.com", "https://dashboard.example.com"]) {
+      const refresh = await POST(new NextRequest("https://dashboard.example.com/api/dashboard", {method:"POST",headers:{host:"dashboard.example.com",origin,cookie,"content-type":"application/json"},body:JSON.stringify({action:"refreshAll",force:"true"})}));
+      assert.equal(refresh.status, 400);
+      assert.match((await refresh.json()).error, origin.includes("other") ? /Same-origin/ : /explicitly/);
+    }
     for (const origin of ["https://other.example.com", "https://dashboard.example.com"]) {
       const response = await POST(new NextRequest("https://dashboard.example.com/api/dashboard", {method:"POST", headers:{host:"dashboard.example.com", origin, cookie, "content-type":"application/json"}, body:JSON.stringify({action:"remove",sourceId:first.sources[0].sourceId})}));
       assert.equal(response.status, 400);
