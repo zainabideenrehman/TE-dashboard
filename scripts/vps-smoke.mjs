@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
+import { loopbackCheck } from "./loopback-check.mjs";
 
 // Run inside this app's container. Use a short-lived dashboard session only in
 // memory; no password, cookie, Google credential or CLI auth token is printed.
@@ -14,7 +15,7 @@ try {
   const cookie = `agency_session=${body}.${sign(body)}`;
   const checks = [];
   async function check(route, expected, authenticated = false, method = "GET", payload) {
-    const response = await fetch(new URL(route, base), { method, redirect: "manual", signal: AbortSignal.timeout(240_000), headers: { host: origin.host, origin: origin.origin, ...(authenticated ? { cookie } : {}), ...(method === "POST" ? { "content-type": "application/json" } : {}) }, ...(method === "POST" ? { body: JSON.stringify(payload || { jsonrpc: "2.0", id: 1, method: "tools/list" }) } : {}) });
+    const response = await loopbackCheck(base, route, { method, headers: { host: origin.host, origin: origin.origin, ...(authenticated ? { cookie } : {}), ...(method === "POST" ? { "content-type": "application/json" } : {}) }, ...(method === "POST" ? { body: JSON.stringify(payload || { jsonrpc: "2.0", id: 1, method: "tools/list" }) } : {}) });
     if (response.status !== expected) throw Error(`${route} returned ${response.status}; expected ${expected}.`);
     checks.push({ route, status: response.status, authenticated });
     return response;
