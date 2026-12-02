@@ -114,4 +114,4 @@ Only these two dashboard-specific units are installed. Code updates to `update.s
 
 ## Next stage
 
-The project/case-study/demo catalog is now a supported source type. See [catalog setup and evidence selection](PROJECT_CATALOG.md). Code deployment and explicit source registration remain separate actions: a Git update never replaces private registry state. Source business records remain in Sheets; proposals and their revisions remain private VPS state, not Git history.
+The project/case-study/demo catalog is now a supported source type. See [catalog setup and evidence selection](PROJECT_CATALOG.md) and [dashboard-managed writing settings and job conversations](WRITING_WORKSPACE.md). Code deployment and explicit source registration remain separate actions: a Git update never replaces private registry state. Source business records remain in Sheets; proposals, their revisions, writing settings and conversation messages remain private VPS state, not Git history. Writing configuration is stored at the root of the existing persistent proposals mount; it needs no new volume or infrastructure change.

@@ -35,7 +35,7 @@ export function isApplied(record: UpworkKnowledgeRecord, proposals: UpworkPropos
 }
 
 export function stageForJob(record: UpworkKnowledgeRecord, draft: JobDraft | undefined, proposals: UpworkProposal[] | Set<string>): JobStage {
-  if (isApplied(record, proposals)) return "applied";
+  if (draft?.submittedAt || isApplied(record, proposals)) return "applied";
   return draft?.status || (draft?.hasResult ? "draft" : "new");
 }
 

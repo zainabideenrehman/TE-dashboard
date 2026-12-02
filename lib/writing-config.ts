@@ -1,0 +1,56 @@
+import type { ProposalProfile } from "./proposal-workflow";
+
+export const writingStages = ["proposal", "revision", "reply", "followup"] as const;
+export type WritingStage = typeof writingStages[number];
+export const stageLabels: Record<WritingStage, string> = { proposal: "Initial proposal", revision: "Proposal revision", reply: "Client reply", followup: "Follow-up" };
+export type WritingDocument = { id: string; name: string; content: string; enabled: boolean; profiles: ProposalProfile[]; stages: WritingStage[]; sourcePath?: string };
+export type WritingProfile = { bio: string; prompts: Record<WritingStage, string>; wordLimit: number; smallBudgetWordLimit: number };
+export type WritingConfig = { schemaVersion: 1; revision: number; updatedAt: string; commonPrompt: string; profiles: Record<ProposalProfile, WritingProfile>; documents: WritingDocument[] };
+export type WritingInput = { configRevision: number; profile: ProposalProfile; stage: WritingStage; createdAt: string; prompt: string; sources: string[]; skillIds: string[] };
+export type JobMessage = { id: string; createdAt: string; role: "user" | "client" | "assistant"; stage: WritingStage; content: string; notes?: string; versionId?: string; writing?: Omit<WritingInput, "prompt">; input?: WritingInput; contentHash?: string; edits?: { content: string; createdAt: string }[] };
+export type JobThread = { messages: JobMessage[]; submittedAt?: string; lastError?: string };
+
+export const defaultCommonPrompt = [
+  "Build the cover letter around the client's actual problem, a concrete first step, one relevant proof anchor, a clear next step and a tailored close. Follow the five-payload rule and configured word limit. Do not force an unrelated project just to fill a template. Do not invent case studies, numbers, prices, timelines, personal experience or screening questions.",
+  "IMPORTANT PROOF REQUIREMENT: when supported and permitted by the selected material, NAME the relevant project and include its documented public URL in the cover letter. Do not replace concrete proof with 'a similar project'. Preserve confidentiality: confidential projects and same-industry competitors must stay anonymous; explain any missing name/link in Research notes. A documented URL is not a claim that the website was checked live or approved for every client. Never use technical-vendor URLs as portfolio proof. Never invent a demo or Loom link.",
+  "Answer each supplied screening question separately, quoting its wording. If none were provided, write 'Pending verification: the exact screening questions were not supplied.' Keep evidence gaps out of client-facing copy. Research notes must state what is known about the client, what is inferred, the chosen project and why it fits, which claims/links are supported, missing evidence and a final self-review. A hard no-go requires an empty Proposal section and a clear internal explanation.",
+].join("\n\n");
+
+export const defaultStagePrompts: Record<WritingStage, string> = {
+  proposal: "Create the first proposal using the job brief, selected projects and writing skills. Be specific, direct and grounded. Write as the selected submitting profile. Keep the cover letter within the configured word limit. Keep screening answers and research separate.",
+  revision: "Return the complete revised proposal, screening answers and research notes, not a diff. Use the current human-edited draft as canonical. Apply the feedback, preserve accurate claims and questions, and describe the changes in Research notes. Follow the selected profile's voice and configured word limit.",
+  reply: "Draft a concise, natural response to the client's latest message using the same job's proposal, research and conversation. Answer their actual questions. Ask for clarification where evidence is missing. Do not invent availability, prices or commitments. Return client-facing text separately from internal notes. This is a draft, not a sent message.",
+  followup: "Draft a brief, helpful follow-up for this job using the initial proposal and conversation. Add one relevant point or question; avoid pressure, repetition or pretending the client has replied. Do not invent an elapsed time, deadline or new progress. Return client-facing text separately from internal notes. Never send automatically.",
+};
+
+function object(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Invalid writing configuration.");
+  return value as Record<string, unknown>;
+}
+function text(value: unknown, label: string, max: number) {
+  if (typeof value !== "string" || value.length > max) throw Error(`${label} must be text of at most ${max.toLocaleString()} characters.`);
+  return value;
+}
+export function validateWritingConfig(value: unknown): WritingConfig {
+  const raw = object(value), profiles = object(raw.profiles);
+  if (raw.schemaVersion !== 1 || !Number.isInteger(raw.revision) || Number(raw.revision) < 0) throw Error("Reload the current writing configuration before saving.");
+  const result: WritingConfig = { schemaVersion: 1, revision: Number(raw.revision), updatedAt: text(raw.updatedAt, "Updated date", 100), commonPrompt: text(raw.commonPrompt, "Shared prompt", 30_000), profiles: {} as WritingConfig["profiles"], documents: [] };
+  for (const name of ["ZAIN", "HASSAN"] as const) {
+    const profile = object(profiles[name]), prompts = object(profile.prompts);
+    if (![profile.wordLimit, profile.smallBudgetWordLimit].every(limit => Number.isInteger(limit) && Number(limit) >= 25 && Number(limit) <= 1000)) throw Error("Word limits must be whole numbers between 25 and 1,000.");
+    result.profiles[name] = { bio: text(profile.bio, `${name} profile facts`, 20_000), prompts: Object.fromEntries(writingStages.map(stage => [stage, text(prompts[stage], `${name} ${stage} prompt`, 20_000)])) as WritingProfile["prompts"], wordLimit: Number(profile.wordLimit), smallBudgetWordLimit: Number(profile.smallBudgetWordLimit) };
+  }
+  if (!Array.isArray(raw.documents) || raw.documents.length > 100) throw Error("Keep at most 100 writing documents/skills.");
+  const ids = new Set<string>(), paths = new Set<string>();
+  for (const item of raw.documents) {
+    const doc = object(item);
+    if (typeof doc.id !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/.test(doc.id) || ids.has(doc.id)) throw Error("Skills must have unique, safe identifiers.");
+    ids.add(doc.id);
+    if (typeof doc.enabled !== "boolean" || !Array.isArray(doc.profiles) || !doc.profiles.length || doc.profiles.some(value => value !== "ZAIN" && value !== "HASSAN") || !Array.isArray(doc.stages) || !doc.stages.length || doc.stages.some(value => !writingStages.includes(value))) throw Error("Choose a profile and writing stage for every skill.");
+    if (doc.sourcePath !== undefined && (typeof doc.sourcePath !== "string" || doc.sourcePath.length > 240 || !/^(?:AGENTS\.md|CLAUDE\.md|(?:_reference|\.claude\/commands)\/[a-zA-Z0-9_./-]+\.md)$/.test(doc.sourcePath) || doc.sourcePath.split("/").some(part => part === ".." || !part) || paths.has(doc.sourcePath))) throw Error("Invalid or duplicate knowledge document identifier.");
+    if (doc.sourcePath) paths.add(doc.sourcePath as string);
+    result.documents.push({ id: doc.id, name: text(doc.name, "Skill name", 160), content: text(doc.content, "Skill content", 100_000), enabled: doc.enabled, profiles: [...new Set(doc.profiles)] as ProposalProfile[], stages: [...new Set(doc.stages)] as WritingStage[], ...(doc.sourcePath ? { sourcePath: doc.sourcePath as string } : {}) });
+  }
+  if (JSON.stringify(result).length > 1_500_000) throw Error("Writing configuration exceeds the 1.5 MB limit. Shorten unused materials.");
+  return result;
+}

@@ -2,10 +2,11 @@ import { createHash } from "node:crypto";
 import { readRoutineFile, writeRoutineFiles } from "./proposal-storage";
 import type { ProposalEvidence } from "./proposal-knowledge";
 import type { ProposalResult } from "./proposal-workflow";
+import type { JobThread, WritingInput } from "./writing-config";
 
-export type WriterSession = { model: "chatgpt" | "claude"; conversationId: string; cliSessionId: string | null };
-export type ProposalVersion = { id: string; createdAt: string; kind: "original" | "generated" | "manual" | "revision"; instruction?: string; result: ProposalResult; applied: boolean; evidence?: ProposalEvidence };
-export type ProposalHistory = { version: 1; entries: ProposalVersion[]; evidence?: ProposalEvidence; session?: WriterSession; lastError?: string };
+export type WriterSession = { model: "chatgpt" | "claude"; conversationId: string; cliSessionId: string | null; knowledgeFingerprint?: string };
+export type ProposalVersion = { id: string; createdAt: string; kind: "original" | "generated" | "manual" | "revision"; instruction?: string; result: ProposalResult; applied: boolean; evidence?: ProposalEvidence; input?: WritingInput };
+export type ProposalHistory = { version: 1; entries: ProposalVersion[]; evidence?: ProposalEvidence; session?: WriterSession; lastError?: string; thread?: JobThread };
 export function draftFingerprint(result: ProposalResult) { return createHash("sha256").update(JSON.stringify([result.proposal, result.screeningAnswers, result.researchNotes])).digest("hex"); }
 function journalName(jobFile: string) { return `history-${createHash("sha256").update(jobFile).digest("hex").slice(0, 32)}.json`; }
 export async function readProposalHistory(routine: string, jobFile: string): Promise<ProposalHistory> {
@@ -18,7 +19,7 @@ export async function readProposalHistory(routine: string, jobFile: string): Pro
 export async function writeProposalHistory(routine: string, jobFile: string, history: ProposalHistory) {
   await writeRoutineFiles(routine, [{ name: journalName(jobFile), content: JSON.stringify(history) }]);
 }
-export function addVersion(history: ProposalHistory, result: ProposalResult, kind: ProposalVersion["kind"], options: Partial<Pick<ProposalVersion, "instruction" | "applied" | "evidence">> = {}) {
+export function addVersion(history: ProposalHistory, result: ProposalResult, kind: ProposalVersion["kind"], options: Partial<Pick<ProposalVersion, "instruction" | "applied" | "evidence" | "input">> = {}) {
   const entry: ProposalVersion = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), kind, result, applied: true, ...options };
   history.entries.push(entry);
   return entry;

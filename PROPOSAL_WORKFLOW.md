@@ -1,5 +1,7 @@
 # Proposal writing and revision workflow
 
+**Current extension:** [Writing workspace](WRITING_WORKSPACE.md) adds dashboard-managed prompts/skills and job conversations. The release/test counts later in this document describe the earlier baseline, not the current deployment. Imported instructions are now seeded once into private settings, rather than reread from repository files on each run. Follow the linked guide for current behavior and storage.
+
 ## What changed
 
 The old writer loaded Markdown from the proposal folder, applied simple keyword scoring, and sent shared rules plus at most two studies. It did not save its selection manifest, discarded the proposal's CLI session ID, and had no revision chat. A project URL being present in the repository did not ensure it appeared in the cover letter.

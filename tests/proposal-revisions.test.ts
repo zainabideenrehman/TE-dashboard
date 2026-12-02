@@ -12,6 +12,7 @@ import { draftFingerprint, readProposalHistory } from "../lib/proposal-history";
 import { loadRoutine } from "../lib/proposal-routine";
 import { proposalPrompt, readProposalKnowledge } from "../lib/proposal-writer";
 import { proposalChecks } from "../lib/proposal-quality";
+import { readWritingSettings, saveWritingSettings } from "../lib/writing-settings";
 
 const result = (proposal: string) => `## Proposal\n${proposal}\n\n## Screening answers\nPending verification: questions not supplied\n\n## Research notes\nSynthetic review notes`;
 const success = (proposal: string, delay = 0) => `setTimeout(()=>{process.stdout.write(JSON.stringify({type:'thread.started',thread_id:'saved-synthetic-thread'})+'\\n');process.stdout.write(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:${JSON.stringify(result(proposal))}}})+'\\n')},${delay});`;
@@ -104,6 +105,14 @@ test("retrieval reads only approved files, records short-budget rules, and can r
   await writeFile(path.join(root, "_reference", "portfolio", "case-study-checkout-plus.md"), "# Checkout Plus\n**URL:** checkout.test\nShopify checkout protection");
   await writeFile(path.join(root, "AGENTS.md"), "Never invent proof.");
   await writeFile(path.join(root, "account-private.md"), "MUST NOT ENTER PROMPT");
+  // Once seeded, writing inputs are dashboard state; repo edits no longer
+  // silently change the prompt used by a subsequent generation.
+  const settings = await readWritingSettings();
+  settings.config.documents.push(
+    { id: "checkout", name: "Checkout proof", sourcePath: "_reference/portfolio/case-study-checkout-plus.md", content: "# Checkout Plus\n**URL:** checkout.test\nShopify checkout protection", enabled: true, profiles: ["ZAIN", "HASSAN"], stages: ["proposal", "revision", "reply", "followup"] },
+    { id: "rules", name: "Writing rules", sourcePath: "AGENTS.md", content: "Never invent proof.", enabled: true, profiles: ["ZAIN", "HASSAN"], stages: ["proposal", "revision", "reply", "followup"] },
+  );
+  await saveWritingSettings(settings.config, settings.config.revision);
   const brief = "# Shopify checkout\n\n## Required Skills\nShopify\n\n## Job Type\nFixed\n\n## Budget Max\n500";
   const pack = await readProposalKnowledge(brief, "ZAIN");
   assert.equal(pack.evidence.catalogCount, 1); assert.equal(pack.evidence.wordLimit, 100);

@@ -93,7 +93,7 @@ function matchesProject(name: string, projectName: string) {
 }
 
 /** Deterministic removal happens before either caching or returning document text. */
-function redactCredentials(text: string) {
+export function redactCredentials(text: string) {
   const original = text;
   text = text.replace(/-----BEGIN (?:[A-Z0-9 ]*PRIVATE KEY|PGP PRIVATE KEY BLOCK)-----[\s\S]*?(?:-----END (?:[A-Z0-9 ]*PRIVATE KEY|PGP PRIVATE KEY BLOCK)-----|$)/g, "[REDACTED PRIVATE KEY]");
   const lines = text.split(/\r?\n/), kept: string[] = [];

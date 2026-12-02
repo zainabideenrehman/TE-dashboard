@@ -10,6 +10,7 @@ import {UpworkKnowledge} from "./upwork-knowledge";
 import {UpworkDiscovery} from "./upwork-discovery";
 import { UpworkOutcomeRates, UpworkTrend, type TrendMetric } from "./upwork-performance";
 import { Integrations } from "./integrations";
+import { WritingSettings } from "./writing-settings";
 
 const percentage = (value: number | undefined) => value === undefined ? "—" : `${(value * 100).toFixed(1)}%`;
 const number = (value: number) => value.toLocaleString("en-US");
@@ -17,19 +18,19 @@ function statusClass(stage?: string) {
   return stage === "Won" ? "bg-emerald-100 text-emerald-900" : stage === "Interview" ? "bg-violet-100 text-violet-900" : stage === "Replied" ? "bg-blue-100 text-blue-900" : stage === "Lost" || stage === "Closed" ? "bg-rose-100 text-rose-900" : "bg-slate-100 text-slate-700";
 }
 export function UpworkAnalytics({ sources }: { sources: Source[] }) {
-  const [view,setView]=useState<"analytics"|"applied"|"apply"|"keywords"|"relevant-jobs"|ReportKind>("applied");
+  const [view,setView]=useState<"analytics"|"applied"|"apply"|"writing"|"keywords"|"relevant-jobs"|ReportKind>("applied");
   const [unsavedProposal, setUnsavedProposal] = useState(false);
   useEffect(() => {
     const syncView = () => {
       const next = new URLSearchParams(window.location.search).get("view");
-      if (next && ["analytics", "applied", "apply", "keywords", "relevant-jobs", ...Object.keys(reportTabs)].includes(next)) setView(next as typeof view);
+      if (next && ["analytics", "applied", "apply", "writing", "keywords", "relevant-jobs", ...Object.keys(reportTabs)].includes(next)) setView(next as typeof view);
     };
     syncView();
     window.addEventListener("popstate", syncView);
     return () => window.removeEventListener("popstate", syncView);
   }, []);
   function changeView(next: typeof view) {
-    if (next === view || (unsavedProposal && !window.confirm("This proposal has unsaved changes. Discard them and leave Apply Jobs?"))) return;
+    if (next === view || (unsavedProposal && !window.confirm("This workspace has unsaved changes. Discard them and leave this view?"))) return;
     setView(next); setUnsavedProposal(false);
     const url = new URL(window.location.href);
     url.searchParams.set("view", next);
@@ -69,14 +70,15 @@ export function UpworkAnalytics({ sources }: { sources: Source[] }) {
   }
   const navigation = (
     <nav aria-label="Upwork views" className={applyStyles.navigation}>
-      {([["apply", "Apply Jobs"], ["applied", "Applications & performance"], ["analytics", "Discovery insights"]] as const).map(([id, label]) => (
+      {([["apply", "Apply Jobs"], ["applied", "Applications & performance"], ["analytics", "Discovery insights"], ["writing", "Writing settings"]] as const).map(([id, label]) => (
         <button key={id} aria-pressed={view === id}
           onClick={() => changeView(id)}>{label}</button>
       ))}
-      <label className={applyStyles.moreViews}><span className="sr-only">More Upwork views</span><select aria-label="More Upwork views" value={["apply", "applied", "analytics"].includes(view) ? "" : view} onChange={event => changeView(event.target.value as typeof view)}><option value="" disabled>More views</option><option value="relevant-jobs">Relevant Jobs</option><option value="keywords">Keyword Search</option>{(Object.keys(reportTabs) as ReportKind[]).map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+      <label className={applyStyles.moreViews}><span className="sr-only">More Upwork views</span><select aria-label="More Upwork views" value={["apply", "applied", "analytics", "writing"].includes(view) ? "" : view} onChange={event => changeView(event.target.value as typeof view)}><option value="" disabled>More views</option><option value="relevant-jobs">Relevant Jobs</option><option value="keywords">Keyword Search</option>{(Object.keys(reportTabs) as ReportKind[]).map(name => <option key={name} value={name}>{name}</option>)}</select></label>
     </nav>
   );
   if(view==="analytics")return <div className="space-y-5">{navigation}<UpworkDiscovery sources={linked} proposals={live}/></div>;
+  if(view==="writing")return <div className="space-y-5">{navigation}<WritingSettings onUnsavedChange={setUnsavedProposal}/></div>;
   if(view==="apply")return <div className="space-y-5">{navigation}<Integrations sources={sources} mode="apply" onUnsavedChange={setUnsavedProposal}/></div>;
   if(view==="keywords"||view==="relevant-jobs")return <div className="space-y-5">{navigation}<UpworkKnowledge key={view} kind={view} sources={linked} proposals={live}/></div>;
   if (view !== "applied") {

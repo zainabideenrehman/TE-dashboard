@@ -6,9 +6,10 @@ import { proposalChecks } from "@/lib/proposal-quality";
 import { loadRoutine, ProposalWorkflowError, requireRoutineJob, updateRoutineJob, withRoutineLock } from "@/lib/proposal-routine";
 import { safeProposalSegment, writeRoutineFiles } from "@/lib/proposal-storage";
 import { parseProposalResult, serializeProposalResult } from "@/lib/proposal-workflow";
-import { proposalPrompt, readProposalKnowledge, writeWithCli, writerError } from "@/lib/proposal-writer";
+import { proposalPrompt, readProposalKnowledge, writeWithCli, writingInput, writerError } from "@/lib/proposal-writer";
 import { authRequired, validOrigin } from "@/lib/auth";
 import { validateProjectSelection } from "@/lib/project-catalog";
+import { appendMessage, ensureJobThread, publicInput, publicThread } from "@/lib/proposal-thread";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,8 +33,14 @@ export async function GET(request: NextRequest) {
     const history = await readProposalHistory(routine, jobFile);
     // Old drafts get a virtual original; a read must not mutate their files.
     preserveCurrentVersion(history, current.result);
+    const requestedInput = request.nextUrl.searchParams.get("input");
+    if (requestedInput) {
+      const input = history.entries.find(entry => entry.id === requestedInput)?.input;
+      if (!input) throw new ProposalWorkflowError("This version has no recorded prompt snapshot. Legacy prompts cannot be reconstructed exactly.", 404);
+      return NextResponse.json({ input }, { headers: { "Cache-Control": "private, no-store" } });
+    }
     const run = activeProposalRun(routine);
-    return NextResponse.json({ history: { entries: history.entries, evidence: history.evidence, lastError: history.lastError }, result: current.result, baseHash: draftFingerprint(current.result), checks: proposalChecks(current.result, history.evidence), active: !!run && (!run.jobFiles || run.jobFiles.has(jobFile)), localExecution: localChatEnabled() });
+    return NextResponse.json({ history: { entries: history.entries.map(entry => ({ ...entry, input: undefined, writing: publicInput(entry.input) })), evidence: history.evidence, lastError: history.lastError, thread: publicThread(ensureJobThread(history, current.files.find(file => file.file === jobFile)!.content, current.result)) }, result: current.result, baseHash: draftFingerprint(current.result), checks: proposalChecks(current.result, history.evidence), active: !!run && (!run.jobFiles || run.jobFiles.has(jobFile)), localExecution: localChatEnabled() }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return fail(error); }
 }
 export async function POST(request: NextRequest) {
@@ -64,9 +71,12 @@ export async function POST(request: NextRequest) {
     });
     const brief = start.files.find(file => file.file === jobFile)!;
     const projectSelection = validateProjectSelection(body.projectSelection ?? start.job.projectSelection);
-    const knowledge = await readProposalKnowledge(`${brief.content}\n\n## Additional Notes\n${body.instruction}`, start.summary.profile, projectSelection);
-    const reuseKnowledge = !!start.history.session?.cliSessionId && start.history.session.model === body.model && !!knowledge.evidence.fingerprint && start.history.evidence?.fingerprint === knowledge.evidence.fingerprint;
-    const { output, session } = await writeWithCli({ model: body.model, title: start.job.title, prompt: proposalPrompt(start.summary.profile, brief.content, knowledge, { instruction: body.instruction.trim(), current: start.result, reuseKnowledge }), signal: run.controller.signal, session: start.history.session });
+    const knowledge = await readProposalKnowledge(`${brief.content}\n\n## Additional Notes\n${body.instruction}`, start.summary.profile, projectSelection, "revision");
+    const reuseKnowledge = !!start.history.session?.cliSessionId && start.history.session.model === body.model && !!knowledge.evidence.fingerprint && start.history.session.knowledgeFingerprint === knowledge.evidence.fingerprint;
+    const prompt = proposalPrompt(start.summary.profile, brief.content, knowledge, { instruction: body.instruction.trim(), current: start.result, reuseKnowledge });
+    const input = writingInput(start.summary.profile, "revision", prompt, knowledge);
+    const { output, session } = await writeWithCli({ model: body.model, title: start.job.title, prompt, signal: run.controller.signal, session: start.history.session });
+    session.knowledgeFingerprint = knowledge.evidence.fingerprint;
     const result = parseProposalResult(output);
     if (!result.proposal.trim() && !result.researchNotes.trim()) throw Error("The writer returned no proposal or review notes. The previous draft has been kept.");
     return await withRoutineLock(routine, async () => {
@@ -74,7 +84,10 @@ export async function POST(request: NextRequest) {
       const history = await readProposalHistory(routine, jobFile);
       preserveCurrentVersion(history, current.result);
       const applied = draftFingerprint(current.result) === body.baseHash;
-      const entry = addVersion(history, result, "revision", { instruction: body.instruction.trim(), applied, evidence: knowledge.evidence });
+      const entry = addVersion(history, result, "revision", { instruction: body.instruction.trim(), applied, evidence: knowledge.evidence, input });
+      const thread = ensureJobThread(history, brief.content, start.result);
+      appendMessage(thread, { role: "user", stage: "revision", content: body.instruction.trim() });
+      appendMessage(thread, { role: "assistant", stage: "revision", content: serializeProposalResult(result), versionId: entry.id, notes: applied ? undefined : "Suggested version only: concurrent human edits were preserved.", writing: publicInput(input) });
       history.session = session; history.lastError = undefined;
       if (applied) history.evidence = knowledge.evidence;
       await writeProposalHistory(routine, jobFile, history);

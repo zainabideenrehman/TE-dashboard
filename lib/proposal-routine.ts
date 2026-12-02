@@ -105,6 +105,7 @@ export function summarizeRoutine(routine: string, files: RoutineFile[]): Routine
       updatedAt: text(job.updatedAt) || undefined, record,
       attempts: Number.isInteger(job.attempts) ? Number(job.attempts) : undefined,
       lastAttemptAt: text(job.lastAttemptAt) || undefined,
+      submittedAt: text(job.submittedAt) || undefined,
       ...(job.projectSelection ? { projectSelection: validateProjectSelection(job.projectSelection) } : {}),
     };
   });

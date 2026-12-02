@@ -313,6 +313,8 @@ function DraftEditor({ link, pane, projectSelection, onDirty, onSaved, onNotice 
   const [error, setError] = useState("");
   const [dirty, setDirty] = useState(false);
   const [savedAt, setSavedAt] = useState(link.updatedAt);
+  const [conversationDirty, setConversationDirty] = useState(false);
+  useEffect(() => { onDirty(dirty || conversationDirty); return () => onDirty(false); }, [dirty, conversationDirty, onDirty]);
   const [loadVersion, setLoadVersion] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const attachmentPrefix = `${link.jobFile}/`;
@@ -331,14 +333,14 @@ function DraftEditor({ link, pane, projectSelection, onDirty, onSaved, onNotice 
     return () => controller.abort();
   }, [link.routine, link.jobFile, link.resultFile, loadVersion]);
 
-  function update(field: keyof typeof fields, value: string) { setFields(current => ({ ...current, [field]: value })); setDirty(true); onDirty(true); }
+  function update(field: keyof typeof fields, value: string) { setFields(current => ({ ...current, [field]: value })); setDirty(true); }
   async function save(reviewed = false) {
     if (!ready || saving || revisionBusy || (reviewed ? !fields.proposal.trim() : !Object.values(fields).some(value => value.trim()))) return;
     setSaving(true); setError("");
     try {
       const saved = await requestJson("/api/integrations/routines", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ routine: link.routine, jobFile: link.jobFile, ...fields, baseHash, status: reviewed ? "reviewed" : "draft" }) });
       setBaseHash(saved.baseHash);
-      setDirty(false); onDirty(false); setSavedAt(new Date().toISOString());
+      setDirty(false); setSavedAt(new Date().toISOString());
       onNotice(reviewed ? `Marked the proposal for “${link.title}” as reviewed for ${link.profile}. Nothing was submitted.` : `Saved the proposal for “${link.title}” · ${link.profile}.`);
       await onSaved().catch(() => undefined);
     } catch (error) { setError(error instanceof Error ? error.message : "Could not save this proposal. Your edits are still here."); }
@@ -376,7 +378,7 @@ function DraftEditor({ link, pane, projectSelection, onDirty, onSaved, onNotice 
       <div hidden={pane !== "proposal"}><label className={styles.editorLabel} htmlFor="proposal-body">Cover letter<span>Client-facing copy. Keep research and internal notes out of this field.</span></label><textarea id="proposal-body" className={styles.proposalText} disabled={saving || revisionBusy} value={fields.proposal} onChange={event => update("proposal", event.target.value)} /><p className={styles.wordCount}>{fields.proposal.trim() ? fields.proposal.trim().split(/\s+/).length : 0} words<span>{fields.proposal.length} characters</span></p></div>
       <div hidden={pane !== "answers"}><label className={styles.editorLabel} htmlFor="screening-answers">Screening answers<span>Answers stay separate from the cover letter. Verify the exact questions on Upwork.</span></label>{!fields.screeningAnswers.trim() && <p className={styles.editorError}>Pending verification: this draft contains no screening answers. Confirm the job’s exact questions on Upwork before final review.</p>}<textarea id="screening-answers" className={styles.proposalText} disabled={saving || revisionBusy} value={fields.screeningAnswers} onChange={event => update("screeningAnswers", event.target.value)} placeholder="Add the job’s screening questions and your answers…" /></div>
       <div hidden={pane !== "notes"}><label className={styles.editorLabel} htmlFor="research-notes">Research & internal notes<span>Client context, selected case studies, demo links and anything to verify.</span></label><textarea id="research-notes" className={styles.notesText} disabled={saving || revisionBusy} value={fields.researchNotes} onChange={event => update("researchNotes", event.target.value)} /><section className={styles.attachments}><div><h4>Attachments <span>{attachments.length}</span></h4><button className={styles.secondaryButton} disabled={uploading} onClick={() => fileInput.current?.click()}>{uploading ? <LoaderCircle size={14} className={styles.spin} /> : <Paperclip size={14} />}Add file</button><input ref={fileInput} type="file" className={styles.fileInput} aria-label="Attach a file to this proposal" onChange={event => void upload(event)} /></div><p>Supporting files for this job and profile only. Up to 10 MB each.</p>{attachments.length ? <ul>{attachments.map(file => <li key={file}><Paperclip size={14} /><a href={`/api/integrations/routines/attachments?${new URLSearchParams({ routine: link.routine, jobFile: link.jobFile, file: file.slice(attachmentPrefix.length) })}`} download>{file.slice(attachmentPrefix.length)}</a><ArrowDownToLine size={13} /></li>)}</ul> : <div className={styles.noAttachments}>No files attached to this proposal yet.</div>}</section></div>
-      <div hidden={pane !== "proposal"}><ProposalStudio link={link} fields={fields} dirty={dirty} saving={saving} savedAt={savedAt} baseHash={baseHash} projectSelection={projectSelection} onBusy={setRevisionBusy} onSaved={onSaved} onNotice={onNotice} onReload={() => { if (!dirty || window.confirm("Discard unsaved changes and reload the saved draft?")) { setDirty(false); onDirty(false); setLoadVersion(value => value + 1); } }} onUse={(result, saved, hash) => { setFields(result); setDirty(!saved); onDirty(!saved); if (hash) setBaseHash(hash); if (saved) setSavedAt(new Date().toISOString()); }} /></div>
+      <div hidden={pane !== "proposal"}><ProposalStudio link={link} fields={fields} dirty={dirty} saving={saving} savedAt={savedAt} baseHash={baseHash} projectSelection={projectSelection} onBusy={setRevisionBusy} onUnsavedChange={setConversationDirty} onSaved={onSaved} onNotice={onNotice} onReload={() => { if (!dirty || window.confirm("Discard unsaved changes and reload the saved draft?")) { setDirty(false); setLoadVersion(value => value + 1); } }} onUse={(result, saved, hash) => { setFields(result); setDirty(!saved); if (hash) setBaseHash(hash); if (saved) setSavedAt(new Date().toISOString()); }} /></div>
       <div className={styles.saveBar}><span>{dirty ? <><span className={styles.unsavedDot} />Unsaved changes</> : <><Check size={14} />All changes saved</>}</span><div><button className={styles.secondaryButton} disabled={saving || revisionBusy || !baseHash || !dirty || !Object.values(fields).some(value => value.trim())} onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</button><button className={styles.primaryButton} disabled={saving || revisionBusy || !baseHash || !fields.proposal.trim() || (link.status === "reviewed" && !dirty)} onClick={() => void save(true)}><CheckCheck size={15} />{link.status === "reviewed" && !dirty ? "Reviewed" : "Mark reviewed"}</button></div></div>
       <p className={styles.reviewNote}><Clock3 size={13} />Reviewing or saving a draft does not submit an application or spend Connects.</p>
     </>}

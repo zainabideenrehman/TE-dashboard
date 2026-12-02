@@ -25,10 +25,20 @@ try {
   await check("/api/chat/status", 401);
   await check("/api/integrations/routines", 401);
   await check("/api/project-catalog", 401);
+  await check("/api/integrations/writing", 401);
+  await check("/api/integrations/routines/thread", 401);
   await check("/api/mcp", 401, false, "POST");
   const routines = await (await check("/api/integrations/routines", 200, true)).json();
   const cli = await (await check("/api/chat/status", 200, true)).json();
   await check("/api/chat/conversations", 200, true);
+  const writing = await (await check("/api/integrations/writing", 200, true)).json();
+  if (writing.config?.schemaVersion !== 1 || !Array.isArray(writing.config.documents) || !writing.config.profiles?.ZAIN || !writing.config.profiles?.HASSAN) throw Error("Writing configuration did not load correctly.");
+  const savedRoutine = (routines.summaries || []).find(summary => summary.jobs.some(job => job.hasResult));
+  if (savedRoutine) {
+    const savedJob = savedRoutine.jobs.find(job => job.hasResult);
+    const conversation = await (await check(`/api/integrations/routines/thread?${new URLSearchParams({ routine: savedRoutine.routine, jobFile: savedJob.jobFile })}`, 200, true)).json();
+    if (!Array.isArray(conversation.thread?.messages) || conversation.thread.messages.some(message => message.input !== undefined)) throw Error("Job conversation read did not retain its private input boundary.");
+  }
   const firstStart = performance.now();
   let dashboard = await (await check("/api/dashboard", 200, true)).json();
   const snapshotReadMs = Math.round(performance.now() - firstStart);
