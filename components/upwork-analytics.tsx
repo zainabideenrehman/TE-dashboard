@@ -19,6 +19,7 @@ function statusClass(stage?: string) {
 }
 export function UpworkAnalytics({ sources }: { sources: Source[] }) {
   const [view,setView]=useState<"analytics"|"applied"|"apply"|"writing"|"keywords"|"relevant-jobs"|ReportKind>("applied");
+  const [viewReady, setViewReady] = useState(false);
   const [unsavedProposal, setUnsavedProposal] = useState(false);
   useEffect(() => {
     const syncView = () => {
@@ -26,6 +27,7 @@ export function UpworkAnalytics({ sources }: { sources: Source[] }) {
       if (next && ["analytics", "applied", "apply", "writing", "keywords", "relevant-jobs", ...Object.keys(reportTabs)].includes(next)) setView(next as typeof view);
     };
     syncView();
+    setViewReady(true);
     window.addEventListener("popstate", syncView);
     return () => window.removeEventListener("popstate", syncView);
   }, []);
@@ -77,6 +79,9 @@ export function UpworkAnalytics({ sources }: { sources: Source[] }) {
       <label className={applyStyles.moreViews}><span className="sr-only">More Upwork views</span><select aria-label="More Upwork views" value={["apply", "applied", "analytics", "writing"].includes(view) ? "" : view} onChange={event => changeView(event.target.value as typeof view)}><option value="" disabled>More views</option><option value="relevant-jobs">Relevant Jobs</option><option value="keywords">Keyword Search</option>{(Object.keys(reportTabs) as ReportKind[]).map(name => <option key={name} value={name}>{name}</option>)}</select></label>
     </nav>
   );
+  // The URL's view is resolved on mount. Do not flash the default analytics
+  // view (and empty metrics) before a deep-linked proposal or settings opens.
+  if (!viewReady) return <p role="status" className="py-5 text-sm text-slate-600">Opening Upwork workspace…</p>;
   if(view==="analytics")return <div className="space-y-5">{navigation}<UpworkDiscovery sources={linked} proposals={live}/></div>;
   if(view==="writing")return <div className="space-y-5">{navigation}<WritingSettings onUnsavedChange={setUnsavedProposal}/></div>;
   if(view==="apply")return <div className="space-y-5">{navigation}<Integrations sources={sources} mode="apply" onUnsavedChange={setUnsavedProposal}/></div>;

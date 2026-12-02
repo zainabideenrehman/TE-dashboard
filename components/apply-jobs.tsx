@@ -88,6 +88,25 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
   const runLock = useRef(false);
   const refreshTask = useRef<Promise<void> | undefined>(undefined);
   const initialJobOpened = useRef(false);
+  const listRef = useRef<HTMLElement>(null);
+  const workspaceRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!mobileDetail || !window.matchMedia("(max-width: 900px)").matches) return;
+    const frame = window.requestAnimationFrame(() => {
+      workspaceRef.current?.focus({ preventScroll: true });
+      workspaceRef.current?.scrollIntoView({ block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [mobileDetail, selected]);
+
+  function backToJobs() {
+    setMobileDetail(false);
+    window.requestAnimationFrame(() => {
+      listRef.current?.focus({ preventScroll: true });
+      listRef.current?.scrollIntoView({ block: "start" });
+    });
+  }
 
   const refresh = useCallback(() => {
     if (refreshTask.current) return refreshTask.current;
@@ -267,7 +286,7 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
     <nav className={styles.stageTabs} aria-label="Application workflow">{buckets.map(item => <button key={item.id} aria-pressed={bucket === item.id} onClick={() => changeBucket(item.id)}>{item.label}<span>{counts[item.id]}</span></button>)}</nav>
 
     <div className={styles.workbench} data-mobile-detail={mobileDetail}>
-      <aside className={styles.jobList} aria-label="Job opportunities">
+      <aside ref={listRef} tabIndex={-1} className={styles.jobList} aria-label="Job opportunities">
         <div className={styles.listToolbar}><div className={styles.search}><Search size={16} aria-hidden="true" /><input aria-label="Search opportunities" value={search} placeholder="Search jobs, skills, country…" onChange={event => { setSearch(event.target.value); setLimit(25); setChecked([]); }} />{search && <button aria-label="Clear job search" onClick={() => setSearch("")}><X size={14} /></button>}</div><div className={styles.listFilters}>{bucket === "opportunities" || bucket === "applied" ? <select aria-label="Job discovery window" value={windowHours} onChange={event => { setWindowHours(event.target.value); setLimit(25); setChecked([]); }}><option value="24">Last 24 hours</option><option value="168">Last 7 days</option><option value="720">Last 30 days</option><option value="all">All available jobs</option></select> : <span>Saved work · all dates</span>}<select aria-label="Sort opportunities" value={sort} onChange={event => setSort(event.target.value)}><option value="newest">Newest first</option><option value="fit">Highest fit</option></select></div></div>
         <div className={styles.selectionBar}><label><input type="checkbox" aria-label="Select all eligible visible jobs" disabled={!loaded || !eligibleVisible.length || batch} checked={eligibleVisible.length > 0 && eligibleVisible.every(entry => checked.includes(entry.record.recordId))} onChange={event => setChecked(event.target.checked ? [...new Set([...checked, ...eligibleVisible.map(entry => entry.record.recordId)])] : checked.filter(id => !eligibleVisible.some(entry => entry.record.recordId === id)))} /><span>{selectedEntries.length ? `${selectedEntries.length} selected` : `${filtered.length} job${filtered.length === 1 ? "" : "s"}`}</span></label>{selectedEntries.length > 0 ? <button className={styles.textButton} disabled={batch || localExecution === undefined} onClick={() => void generate(selectedEntries)}>Create {selectedEntries.length} drafts<Sparkles size={13} /></button> : <span className={styles.selectionHint}>Select jobs to draft together</span>}</div>
         <div className={styles.cards}>{visible.map(entry => {
@@ -277,8 +296,8 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
         <div className={styles.listFooter}><span>Showing {visible.length} of {filtered.length}</span>{filtered.length > limit && <button className={styles.textButton} onClick={() => setLimit(value => value + 25)}>Load 25 more</button>}{selectedEntries.length > 0 && <button className={styles.textButton} onClick={() => setChecked([])}>Clear selection</button>}</div>
       </aside>
 
-      <section className={styles.jobWorkspace} aria-label="Selected job workspace">
-        {active ? <><div className={styles.detailHeader}><button className={styles.backButton} onClick={() => setMobileDetail(false)}><ArrowLeft size={15} />Back to jobs</button><div className={styles.detailEyebrow}><span>JOB WORKSPACE</span><Status stage={active.stage} draft={active.draft} /></div><div className={styles.detailTitle}><h3>{active.record.fields["Job Title"] || "Untitled job"}</h3>{upworkJobKey(active.record.fields["Job URL"]) && <a className={styles.iconButton} href={active.record.fields["Job URL"]} target="_blank" rel="noopener noreferrer" aria-label="Open original Upwork job"><ArrowUpRight size={17} /></a>}</div><p className={styles.detailMeta}><strong>{profile}</strong><span>·</span>{active.record.fields["Job ID"] ? `Job ${active.record.fields["Job ID"]}` : "Saved job"}<span>·</span>{budgetLabel(active.record.fields)}</p></div>
+      <section ref={workspaceRef} tabIndex={-1} className={styles.jobWorkspace} aria-label="Selected job workspace">
+        {active ? <><div className={styles.detailHeader}><button className={styles.backButton} onClick={backToJobs}><ArrowLeft size={15} />Back to jobs</button><div className={styles.detailEyebrow}><span>JOB WORKSPACE</span><Status stage={active.stage} draft={active.draft} /></div><div className={styles.detailTitle}><h3>{active.record.fields["Job Title"] || "Untitled job"}</h3>{upworkJobKey(active.record.fields["Job URL"]) && <a className={styles.iconButton} href={active.record.fields["Job URL"]} target="_blank" rel="noopener noreferrer" aria-label="Open original Upwork job"><ArrowUpRight size={17} /></a>}</div><p className={styles.detailMeta}><strong>{profile}</strong><span>·</span>{active.record.fields["Job ID"] ? `Job ${active.record.fields["Job ID"]}` : "Saved job"}<span>·</span>{budgetLabel(active.record.fields)}</p></div>
           <nav className={styles.panelTabs} aria-label="Job workspace sections">{panes.map(item => <button key={item.id} aria-pressed={pane === item.id} disabled={item.needsDraft && !active.draft?.hasResult} onClick={() => { setPane(item.id); updateLocation(profile, active.record.recordId, item.id); }}>{item.label}{item.id === "proposal" && active.draft?.hasResult && <span className={styles.tabDot} />}</button>)}</nav>
           <div className={styles.detailBody}>
             <div hidden={pane !== "brief"}>

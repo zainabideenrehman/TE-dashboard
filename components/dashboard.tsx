@@ -207,7 +207,7 @@ export function Dashboard({
           <form action="/api/auth/logout" method="post"><button className={styles.signOut}><LogOut size={16} />Sign out</button></form>
         </div>
       </aside>
-      <main id="workspace-main" className={styles.main}>
+      <main id="workspace-main" tabIndex={-1} className={styles.main}>
         <header className={styles.topbar}>
           <div className={styles.breadcrumb}><span>Workspace</span><ChevronRight size={13} /><strong>{page === "Employees" || page === "Attendance" ? "People / " : ""}{page}</strong></div>
           <div className={styles.topActions}>

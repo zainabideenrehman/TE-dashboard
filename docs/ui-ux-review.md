@@ -9,9 +9,9 @@ This milestone aligns the dashboard with the internal CRM's restrained light sur
 3. **AI setup** holds the complete listing, screening questions, owner instructions, input preview and project selection. Save before generating. A missing listing routes here before an AI request or queue is started.
 4. **Proposal** is the focused cover-letter editor, with word count, copy/download, Save draft and Mark reviewed. **Answers** and **Notes & files** keep other material out of client-facing copy.
 5. **AI & versions** holds revision chat, client-message drafts, evidence, draft checks, prompt snapshots and restore controls. Refine with AI links directly to it. Evidence/checks are collapsed initially.
-6. On a narrow screen, opening a job shows its workspace; Back to jobs returns to the list. The mobile menu exposes the same navigation. The full page should not scroll horizontally; wide data tables and job tabs scroll within their own areas.
+6. On a narrow screen, opening a job moves focus and scroll position to its workspace; Back to jobs returns both to the list. The mobile menu exposes the same navigation. Upwork navigation stays on one locally scrollable row rather than pushing jobs below several wrapped rows. The full page should not scroll horizontally; wide data tables and job tabs scroll within their own areas. Writer selection uses a readable mobile-size control beneath the profile selector.
 
-The shared sidebar, source timestamp disclosure, typography, focus treatment, controls and panels apply to Overview, People, Data Sources, Integrations and AI chat. Chat now keeps the dashboard navigation and places CLI status below its two-column workspace rather than squeezing the conversation between two sidebars.
+The shared sidebar, source timestamp disclosure, typography, focus treatment, controls and panels apply to Overview, People, Data Sources, Integrations and AI chat. Chat now keeps the dashboard navigation and places CLI status below its two-column workspace rather than squeezing the conversation between two sidebars. Deep-linked Upwork views show an opening state while resolving the URL instead of flashing the default analytics view and empty metrics.
 
 ## Safety and verification
 

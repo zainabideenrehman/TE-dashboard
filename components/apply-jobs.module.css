@@ -3,7 +3,7 @@
 .navigation > button { min-height:40px; border:1px solid transparent; border-radius:9px; padding:9px 14px; color:var(--muted); font-size:13px; font-weight:500; }
 .navigation > button[aria-pressed="true"] { border-color:#cbe7e4; background:var(--brand-soft); color:#006c66; font-weight:600; }
 .navigation > button:hover { background:var(--brand-soft); }
-.moreViews { display:flex; margin-left:auto; }
+.moreViews { position:relative; display:flex; min-width:0; margin-left:auto; }
 .moreViews select { max-width:180px; border:0; background:transparent; color:var(--muted); font-size:12px; }
 .workspace button:disabled { opacity:.45; cursor:not-allowed; }
 .header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:20px; padding:4px 0 22px; }
@@ -171,4 +171,33 @@
 @media (min-width:1600px) { .cards { max-height:780px; } .workbench { grid-template-columns:minmax(340px,.75fr) minmax(0,1.5fr); } }
 @media (max-width:1150px) and (min-width:901px) { .workbench { gap:14px; } .detailBody,.detailHeader { padding:20px; } .panelTabs { padding-inline:20px; } .metricStrip { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; } .selectionHint { display:none; } }
 @media (max-width:900px) { .workbench { grid-template-columns:minmax(0,1fr); } .jobList { position:static; } .jobWorkspace { display:none; } .workbench[data-mobile-detail="true"] .jobWorkspace { display:block; } .workbench[data-mobile-detail="true"] .jobList { display:none; } .backButton { display:inline-flex; } .cards { max-height:680px; } }
-@media (max-width:600px) { .navigation { gap:4px; } .navigation > button { padding:8px 10px; font-size:12px; } .moreViews { margin-left:0; width:100%; } .moreViews select { max-width:100%; width:100%; font-size:14px; } .header { gap:16px; } .header h1 { font-size:25px; } .contextBar { padding:12px; } .contextBar > span { font-size:11px; } .stageTabs { gap:20px; } .stageTabs > button { font-size:12px; } .detailHeader,.detailBody { padding:18px; } .detailTitle h3 { font-size:18px; } .panelTabs { padding-inline:18px; gap:20px; } .metricStrip { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; } .metricStrip > div:nth-child(2) { border:0; } .proposalText,.notesText,.search input { font-size:16px; padding:16px; } .search input { padding-left:36px; } .proposalText { min-height:420px; } .saveBar > div { width:100%; } .saveBar > div > button { flex:1; } .selectionHint { font-size:10px; } .refineBar > div { flex-basis:100%; } }
+@media (max-width:600px) {
+  .navigation { flex-wrap:nowrap; gap:4px; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin; }
+  .navigation > button { flex:0 0 auto; padding:8px 10px; font-size:12px; white-space:nowrap; }
+  .moreViews { flex:0 0 150px; margin-left:0; }
+  .moreViews select { max-width:100%; width:100%; font-size:16px; }
+  .header { gap:16px; }
+  .header h1 { font-size:25px; }
+  .headerControls { display:grid; width:100%; grid-template-columns:minmax(0,1fr) auto; gap:10px; }
+  .headerControls > .profileGroup { justify-self:start; }
+  .headerControls > .iconButton { grid-column:2; grid-row:1; width:40px; height:40px; }
+  .engineLabel,.modeLabel { grid-column:1 / -1; grid-row:2; }
+  .engineLabel { justify-content:space-between; }
+  .engineLabel select { flex:1; min-width:0; min-height:40px; max-width:230px; font-size:16px; }
+  .stageTabs { gap:20px; }
+  .stageTabs > button { font-size:12px; }
+  .detailHeader,.detailBody { padding:18px; }
+  .detailTitle h3 { font-size:18px; }
+  .panelTabs { padding-inline:18px; gap:20px; }
+  .metricStrip { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+  .metricStrip > div:nth-child(2) { border:0; }
+  .proposalText,.notesText,.search input { font-size:16px; padding:16px; }
+  .search input { padding-left:36px; }
+  .proposalText { min-height:420px; }
+  .saveBar > div { width:100%; }
+  .saveBar > div > button { flex:1; }
+  .selectionHint { font-size:10px; }
+  .refineBar > div { flex-basis:100%; }
+}
+.jobList:focus,.jobWorkspace:focus { outline:none; }
+.jobList,.jobWorkspace { scroll-margin-top:90px; }
