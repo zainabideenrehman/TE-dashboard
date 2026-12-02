@@ -1,2 +1,2 @@
-import { ChatWorkspace } from "@/components/chat-workspace";
-export default function ChatPage() { return <ChatWorkspace />; }
+import { Dashboard } from "@/components/dashboard";
+export default function ChatPage() { return <Dashboard initialPage="Local Chat" />; }

@@ -13,6 +13,10 @@ import {
   MessageSquare,
   Menu,
   X,
+  ShieldCheck,
+  LogOut,
+  ChevronRight,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { UpworkAnalytics } from "./upwork-analytics";
@@ -28,6 +32,8 @@ import type { Mapping, Parsed, Source } from "@/lib/domain";
 import { useDashboardData } from "./use-dashboard-data";
 import { structureDiff } from "@/lib/parser";
 import { Integrations } from "./integrations";
+import styles from "./dashboard.module.css";
+import { ChatWorkspace } from "./chat-workspace";
 type Page = "Overview" | "Employees" | "Attendance" | "Data Sources" | "Upwork BD" | "Integrations" | "Local Chat";
 async function request(payload?: unknown) {
   const response = await fetch(
@@ -141,24 +147,25 @@ export function Dashboard({
     }
   }
   return (
-    <div className="min-h-screen lg:flex">
-      <aside className="border-b border-white/10 bg-slate-950 p-5 text-white lg:fixed lg:inset-y-0 lg:w-64 lg:overflow-y-auto lg:border-b-0 lg:p-6">
-        <div className="flex items-center gap-3 lg:mb-10">
-          <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-white">
+    <div className={styles.shell}>
+      <a className={styles.skip} href="#workspace-main">Skip to content</a>
+      <aside className={styles.sidebar} data-open={mobileNavigation}>
+        <div className={styles.brand}>
+          <span>
             <img src="/brand/logo.jpg" alt="TechEmulsion" width="40" height="40" className="size-full object-cover" />
           </span>
-          <div className="font-bold text-sm">
-            AGENCY
-            <span className="block text-xs font-normal text-slate-400">
+          <div className={styles.brandName}>
+            TechEmulsion
+            <span>
               Command Center
             </span>
           </div>
-          <button type="button" className="ml-auto rounded-lg border border-white/15 p-2 text-slate-200 lg:hidden" aria-label="Toggle workspace navigation" aria-expanded={mobileNavigation} aria-controls="workspace-navigation" onClick={() => setMobileNavigation(value => !value)}>{mobileNavigation ? <X size={20} /> : <Menu size={20} />}</button>
+          <button type="button" className={styles.mobileToggle} aria-label="Toggle workspace navigation" aria-expanded={mobileNavigation} aria-controls="workspace-navigation" onClick={() => setMobileNavigation(value => !value)}>{mobileNavigation ? <X size={20} /> : <Menu size={20} />}</button>
         </div>
-        <p className={`${mobileNavigation ? "mt-6" : "hidden"} text-[10px] tracking-widest text-slate-400 mb-4 lg:block`}>
+        <p className={styles.navHeading}>
           WORKSPACE
         </p>
-        <nav id="workspace-navigation" aria-label="Workspace navigation" className={`${mobileNavigation ? "flex" : "hidden"} flex-wrap gap-2 lg:block`}>
+        <nav id="workspace-navigation" aria-label="Workspace navigation" className={styles.navigation}>
           {(
             [
               { name: "Overview", icon: LayoutDashboard },
@@ -184,45 +191,34 @@ export function Dashboard({
                       : `/people/${name.toLowerCase()}`
               }
               aria-current={page === name ? "page" : undefined}
-              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors lg:mb-1 lg:w-full ${page === name ? "bg-teal-300/15 font-semibold text-teal-200" : "text-slate-300 hover:bg-white/10 hover:text-white"}`}
+              className={styles.navLink}
             >
               <Icon size={18} />
               {name === "Employees"
-                ? "People / Employees"
+                ? "Employees"
                 : name === "Attendance"
-                  ? "People / Attendance"
+                  ? "Attendance"
                   : name}
             </Link>
           ))}
         </nav>
-        <form action="/api/auth/logout" method="post" className={`${mobileNavigation ? "block" : "hidden"} mt-6 lg:block`}><button className="text-sm text-slate-300 hover:text-white">Sign out</button></form>
-        <div className="mt-10 hidden space-y-3 border-t border-white/10 pt-6 text-xs text-slate-400 lg:block">
-          <p>COMING LATER</p>
-          <p>Finance · BD · Development</p>
-        </div>
-        <div className="mt-8 hidden rounded-xl border border-white/10 bg-white/5 p-4 text-xs text-slate-300 lg:block">
-          <span className="mb-2 block font-semibold text-teal-200">
-            Read-only by design
-          </span>
-          Source spreadsheets stay in your team’s hands.
+        <div className={styles.sidebarBottom}>
+          <div className={styles.sourceNote}><ShieldCheck size={17} /><div><strong>Your data, connected</strong>Source Sheets stay read-only. Drafts stay in your workspace.</div></div>
+          <form action="/api/auth/logout" method="post"><button className={styles.signOut}><LogOut size={16} />Sign out</button></form>
         </div>
       </aside>
-      <main className="w-full min-w-0 bg-slate-100/70 lg:ml-64">
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-5 py-4 text-xs text-slate-600 md:px-9">
-          <span>
-            Workspace /{" "}
-            {page === "Employees" || page === "Attendance" ? "People / " : ""}
-            {page}
-          </span>
-          <div className="flex items-center gap-3">
-          {page === "Upwork BD" && <button className="text-xs font-medium text-slate-500 hover:text-teal-700 disabled:opacity-50" disabled={busy} onClick={() => void refreshSources()}>{refreshing ? "Refreshing Sheets…" : "Refresh source data"}</button>}
+      <main id="workspace-main" className={styles.main}>
+        <header className={styles.topbar}>
+          <div className={styles.breadcrumb}><span>Workspace</span><ChevronRight size={13} /><strong>{page === "Employees" || page === "Attendance" ? "People / " : ""}{page}</strong></div>
+          <div className={styles.topActions}>
+          {page === "Upwork BD" && <button className={styles.refresh} disabled={busy} onClick={() => void refreshSources()}><RefreshCw size={14} />{refreshing ? "Refreshing…" : "Refresh data"}</button>}
           <span className="badge">
             {loading ? "Loading sources…" : <>{data.reviewOnly ? "HR review ? " : ""}{data.mode === "GOOGLE" ? "Google Sheets" : "Synthetic demo data"}</>}
           </span>
           </div>
         </header>
-        <div className="p-5 md:p-9 max-w-[1500px] mx-auto">
-          {page !== "Upwork BD" && <div className="flex flex-wrap items-start justify-between gap-4 mb-7">
+        <div className={styles.content}>
+          {page !== "Upwork BD" && page !== "Local Chat" && <div className="flex flex-wrap items-start justify-between gap-4 mb-7">
             <div>
               <h1 className="tracking-tight">{page === "Overview" ? "Your agency, at a glance" : page}</h1>
               <p className="muted mt-2">
@@ -251,10 +247,7 @@ export function Dashboard({
               mappings only.
             </div>
           )}
-          {!loading && data.cache && <div role="status" className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
-            <span>{data.cache.oldestRefresh ? `Oldest source refresh: ${new Date(data.cache.oldestRefresh).toLocaleString()}` : "Waiting for the first successful source refresh."} · {refreshing ? "Refreshing in the background; saved data stays available." : "Cached real data · Refresh manually for newer Sheet changes."}</span>
-            {data.cache.sourceErrors > 0 && <span className="font-medium text-amber-800">{data.cache.sourceErrors} source(s) need attention. Last-good data retained; check Data Sources.</span>}
-          </div>}
+          {!loading && data.cache && <details className={styles.cache}><summary><span className={styles.cacheDot} />{refreshing ? "Refreshing sources in the background" : "Saved source data"}{data.cache.oldestRefresh ? ` · ${new Date(data.cache.oldestRefresh).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}{data.cache.sourceErrors > 0 && <b> · {data.cache.sourceErrors} source alerts</b>}</summary><p>{data.cache.oldestRefresh ? `Oldest source refresh: ${new Date(data.cache.oldestRefresh).toLocaleString()}. ` : "Waiting for the first successful source refresh. "}Tabs reuse saved data. Use Refresh data for newer Sheet changes; last-good data stays available if a source fails. {data.cache.sourceErrors > 0 && <a href="/data-sources" className="underline">Review source alerts</a>}</p></details>}
           {(error || loadError) && (
             <div
               role="alert"
@@ -267,6 +260,7 @@ export function Dashboard({
             {loading && <p role="status" className="mb-4 text-sm text-slate-500">Loading source jobs… Saved proposals are available while Sheets refreshes.</p>}
             <UpworkAnalytics sources={data.sources} />
           </>}
+          {page === "Local Chat" && <ChatWorkspace />}
           {loading ? page === "Upwork BD" ? null : (
             <p role="status">Loading workspace…</p>
           ) : (

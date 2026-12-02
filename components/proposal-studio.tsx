@@ -96,7 +96,7 @@ export function ProposalStudio({ link, fields, dirty, saving, savedAt, baseHash,
   const checks = proposalChecks(fields, evidence);
   const thread = data?.history.thread;
   return <section className={styles.studio} aria-label="Proposal evidence and revision chat">
-    <details className={styles.evidence} open>
+    <details className={styles.evidence}>
       <summary><BookOpen size={16} /><strong>Proof behind this proposal</strong><span>{evidence ? `${evidence.studies.length} selected / ${evidence.catalogCount} available` : "Legacy draft"}</span></summary>
       {evidence ? <div className={styles.evidenceBody}>
         <p>{evidence.selectionMode === "manual" ? "You chose these projects for this job and profile." : "Available evidence is ranked for this job."} Only selected evidence, relevant document excerpts and writing rules are sent to the CLI—not the whole folder.</p>
@@ -106,7 +106,7 @@ export function ProposalStudio({ link, fields, dirty, saving, savedAt, baseHash,
         <details className={styles.files}><summary>Exact prompt sources · {evidence.characters.toLocaleString()} characters</summary><ul>{evidence.files.map(file => <li key={file}>{file}</li>)}</ul><p>Plus the saved job brief, chosen profile and, for a revision, your current draft and feedback. No account configuration, keys or source-sheet credentials.</p></details>
       </div> : <p className={styles.empty}>The original writer did not save a proof manifest for this draft. Ask for a revision below to build one from the current case studies.</p>}
     </details>
-    <div className={styles.reviewChecks}><h4><ShieldCheck size={15} />Draft checks <span>Human review still required</span></h4>{checks.length ? <ul className={styles.checks}>{checks.map(check => <li key={check.id} data-level={check.level}>{check.level === "warning" ? <TriangleAlert size={13} /> : <CheckCircle2 size={13} />}{check.message}</li>)}</ul> : <p>No basic text warnings detected. Facts, confidentiality, pricing and fit still need your review.</p>}</div>
+    <details className={styles.reviewChecks}><summary><ShieldCheck size={15} />Draft checks <span>Human review still required</span></summary>{checks.length ? <ul className={styles.checks}>{checks.map(check => <li key={check.id} data-level={check.level}>{check.level === "warning" ? <TriangleAlert size={13} /> : <CheckCircle2 size={13} />}{check.message}</li>)}</ul> : <p>No basic text warnings detected. Facts, confidentiality, pricing and fit still need your review.</p>}</details>
     <div className={styles.chat}>
       <header><div><MessageSquare size={17} /><h4>Job conversation</h4></div><span>{link.profile} · this job only</span></header>
       <p>Your job brief, proposal, research and follow-on conversation stay together. Client messages are pasted manually for now; AI replies and follow-ups are drafts only.</p>

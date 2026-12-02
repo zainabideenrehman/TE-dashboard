@@ -13,7 +13,7 @@ async function request(url: string, init?: RequestInit) {
   if (!response.ok) throw Error(body.error || "Could not load job input.");
   return body;
 }
-export function ProposalInput({ record, profile, selection, disabled, onDirty }: { record: UpworkKnowledgeRecord; profile: ProposalProfile; selection: ProjectSelection; disabled?: boolean; onDirty: (value: boolean) => void }) {
+export function ProposalInput({ record, profile, selection, disabled, onDirty, onReady }: { record: UpworkKnowledgeRecord; profile: ProposalProfile; selection: ProjectSelection; disabled?: boolean; onDirty: (value: boolean) => void; onReady?: (ready: boolean) => void }) {
   const initialRecord = useRef(record);
   const [intake, setIntake] = useState<JobIntake>(() => intakeFromFields(record.fields)), [saved, setSaved] = useState<JobIntake>(() => intakeFromFields(record.fields));
   const [revision, setRevision] = useState(0), [loaded, setLoaded] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
@@ -31,6 +31,7 @@ export function ProposalInput({ record, profile, selection, disabled, onDirty }:
     return () => controller.abort();
   }, [params]);
   useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
+  useEffect(() => { onReady?.(loaded && !!saved.description.trim()); return () => onReady?.(false); }, [loaded, saved.description, onReady]);
   function update(change: Partial<JobIntake>) { setIntake(value => ({ ...value, ...change })); setPreview(undefined); setNotice(""); }
   async function save() {
     setBusy(true); setError("");
@@ -46,7 +47,7 @@ export function ProposalInput({ record, profile, selection, disabled, onDirty }:
     catch (error) { setError(error instanceof Error ? error.message : "Could not prepare input preview."); }
     finally { setBusy(false); }
   }
-  return <details className={styles.input} open={!saved.description || undefined}>
+  return <details className={styles.input} open>
     <summary>Full listing & AI input <span>{!loaded ? "Loading…" : dirty ? "Unsaved input" : saved.description ? `${saved.description.length.toLocaleString()} description characters` : "Full description missing"}</span></summary>
     <div className={styles.body}>
       <p>The CLI does not open Upwork URLs or read your Upwork profile. It uses the job text below, approved profile facts, writing skills and selected external projects. Paste the full listing if it is not in the Sheet.</p>

@@ -12,14 +12,13 @@ import { ProposalStudio } from "./proposal-studio";
 import { ProjectPicker } from "./project-picker";
 import { validateProjectSelection, type ProjectSelection } from "@/lib/project-catalog";
 import { ProposalInput } from "./proposal-input";
+import { jobPanes as panes, jobPane, showsDraftEditor, type JobPane as Pane } from "@/lib/apply-workspace";
 
 type Bucket = "opportunities" | "progress" | "drafts" | "applied";
-type Pane = "brief" | "proposal" | "answers" | "notes";
 type Model = "chatgpt" | "claude";
 type Entry = { record: UpworkKnowledgeRecord; draft?: JobDraft; stage: JobStage; discovered?: number };
 const statusLabels: Record<JobStage, string> = { new: "Not drafted", queued: "Queued", running: "Drafting", draft: "Needs review", reviewed: "Reviewed", failed: "Needs attention", applied: "Applied" };
 const buckets: Array<{ id: Bucket; label: string }> = [{ id: "opportunities", label: "Opportunities" }, { id: "progress", label: "Drafting & issues" }, { id: "drafts", label: "Proposals" }, { id: "applied", label: "Applied" }];
-const panes: Array<{ id: Pane; label: string }> = [{ id: "brief", label: "Job brief" }, { id: "proposal", label: "Proposal" }, { id: "answers", label: "Screening answers" }, { id: "notes", label: "Notes & files" }];
 const fieldValue = (record: UpworkKnowledgeRecord, key: string) => record.fields[key]?.trim() || "Not recorded";
 
 async function requestJson(url: string, init?: RequestInit) {
@@ -42,7 +41,9 @@ function Status({ stage, draft }: { stage: JobStage; draft?: JobDraft }) {
 }
 
 function JobFacts({ record, title, fields }: { record: UpworkKnowledgeRecord; title: string; fields: string[] }) {
-  return <section className={styles.factSection}><h4>{title}</h4><dl className={styles.facts}>{fields.map(key => <div key={key}><dt>{key}</dt><dd>{fieldValue(record, key)}</dd></div>)}</dl></section>;
+  const available = fields.filter(key => record.fields[key]?.trim());
+  if (!available.length) return null;
+  return <section className={styles.factSection}><h4>{title}</h4><dl className={styles.facts}>{available.map(key => <div key={key}><dt>{key}</dt><dd>{fieldValue(record, key)}</dd></div>)}</dl></section>;
 }
 
 function updateLocation(profile: ProposalProfile, job?: string, pane?: Pane) {
@@ -78,6 +79,8 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
   const [stopping, setStopping] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [inputDirty, setInputDirty] = useState(false);
+  const [inputReady, setInputReady] = useState(false);
+  const updateInputReady = useCallback((ready: boolean) => setInputReady(ready), []);
   const unsaved = dirty || inputDirty;
   const [mobileDetail, setMobileDetail] = useState(false);
   const [editorVersion, setEditorVersion] = useState(0);
@@ -108,7 +111,7 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
     const params = new URLSearchParams(window.location.search);
     if (params.get("profile") === "HASSAN") setProfile("HASSAN");
     if (params.get("job")) { setSelected(params.get("job")!); setMobileDetail(true); }
-    if (panes.some(item => item.id === params.get("pane"))) setPane(params.get("pane") as Pane);
+    setPane(jobPane(params.get("pane")));
     let alive = true;
     const load = () => { void refresh().catch(error => { if (alive) setQueueError(error.message); }); };
     const visibleLoad = () => { if (document.visibilityState === "visible") load(); };
@@ -169,7 +172,7 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
   function allowSwitch() { return !unsaved || window.confirm("This job has unsaved proposal, conversation or full-listing changes. Discard them and switch jobs?"); }
   function selectJob(entry: Entry, nextPane: Pane = "brief") {
     if (active?.record.recordId !== entry.record.recordId && !allowSwitch()) return false;
-    if (active?.record.recordId !== entry.record.recordId) setDirty(false);
+    if (active?.record.recordId !== entry.record.recordId) { setDirty(false); setInputReady(false); }
     setSelected(entry.record.recordId); setPane(nextPane); setMobileDetail(true);
     updateLocation(profile, entry.record.recordId, nextPane);
     return true;
@@ -188,7 +191,7 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
   async function generate(targets: Entry[], existing?: JobDraft) {
     if (!targets.length || runLock.current || !loaded || localExecution === undefined) return;
     if (targets.length > 25) { setActionError("Select up to 25 jobs per batch."); return; }
-    if (inputDirty) { setActionError("Save the full listing before creating a proposal."); setPane("brief"); return; }
+    if (inputDirty) { setActionError("Save the full listing before creating a proposal."); setPane("inputs"); return; }
     try { for (const entry of targets) validateProjectSelection(choiceFor(entry)); }
     catch (error) { setActionError(error instanceof Error ? error.message : "Choose one to three projects, or use automatic matching."); return; }
     if (!selectJob(targets[0], "proposal")) return;
@@ -201,7 +204,7 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
       if (localExecution) {
         const readiness = await Promise.all(targets.map(async entry => ({ entry, result: await requestJson("/api/integrations/proposal-context", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "check", profile, record: entry.record }) }) })));
         const missing = readiness.filter(item => !item.result.ready);
-        if (missing.length) { selectJob(missing[0].entry, "brief"); throw Error(`${missing.length} selected job(s) need the full description. Paste it in Full listing & AI input and Save. No AI call or queue was started.`); }
+        if (missing.length) { selectJob(missing[0].entry, "inputs"); throw Error(`${missing.length} selected job(s) need the full description. Paste it in AI setup and save. No AI call or queue was started.`); }
       }
       const result = existing ? { folder: existing.routine, count: 1 } : await requestJson("/api/integrations/routines", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile, records: targets.map(entry => entry.record), projectSelections: Object.fromEntries(targets.map(entry => [entry.record.recordId, choiceFor(entry)])) }) });
       preparedRoutine = result.folder;
@@ -253,13 +256,12 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
 
   return <section className={styles.workspace} aria-label="Apply Jobs workspace">
     <header className={styles.header}>
-      <div><span className={styles.eyebrow}>OPPORTUNITY WORKSPACE</span><h2>Apply Jobs<span className={styles.headingDot}>.</span></h2><p>Good opportunities. Thoughtful proposals. One connected workflow.</p></div>
-      <div className={styles.headerControls}><div className={styles.profileGroup} aria-label="Proposal profile">{(["ZAIN", "HASSAN"] as const).map(name => <button key={name} aria-pressed={profile === name} disabled={batch} onClick={() => changeProfile(name)}><span>{name.slice(0, 1)}</span>{name}</button>)}</div><button className={styles.iconButton} aria-label="Refresh job proposals" onClick={() => void refresh().catch(error => setQueueError(error.message))}><RefreshCw size={16} /></button></div>
+      <div><span className={styles.eyebrow}>UPWORK WORKSPACE</span><h1>Apply Jobs<span className={styles.headingDot}>.</span></h1><p>Find the right work. Keep every proposal connected to its job.</p></div>
+      <div className={styles.headerControls}><div className={styles.profileGroup} aria-label="Proposal profile">{(["ZAIN", "HASSAN"] as const).map(name => <button key={name} aria-pressed={profile === name} disabled={batch} onClick={() => changeProfile(name)}><span>{name.slice(0, 1)}</span>{name}</button>)}</div>{localExecution ? <label className={styles.engineLabel}>Writer<select aria-label="Proposal engine" value={model} disabled={batch} onChange={event => setModel(event.target.value as Model)}><option value="chatgpt">ChatGPT / Codex</option><option value="claude">Claude</option></select></label> : <span className={styles.modeLabel}>{localExecution === false ? "Connected AI workspace" : "Checking workspace…"}</span>}<button className={styles.iconButton} aria-label="Refresh job proposals" onClick={() => void refresh().catch(error => setQueueError(error.message))}><RefreshCw size={16} /></button></div>
     </header>
-    <div className={styles.contextBar}><span><span className={styles.liveDot} />Drafting as <strong>{profile}</strong><span className={styles.contextDivider}>/</span>Proposals and attachments stay separate for each profile.</span>{localExecution ? <label className={styles.engineLabel}>Draft with<select aria-label="Proposal engine" value={model} disabled={batch} onChange={event => setModel(event.target.value as Model)}><option value="chatgpt">ChatGPT / Codex</option><option value="claude">Claude</option></select></label> : <span className={styles.modeLabel}>{localExecution === false ? "Connected AI workspace" : "Checking workspace…"}</span>}</div>
     {(queueError || actionError) && <div role="alert" className={styles.error}><span>{actionError || `Could not load proposal updates. ${queueError}`}</span><button aria-label="Dismiss error" onClick={() => { setActionError(""); setQueueError(""); }}><X size={15} /></button></div>}
     {notice && <div role="status" className={styles.notice}>{batch ? <LoaderCircle className={styles.spin} size={16} /> : <CheckCircle2 size={16} />}<span>{notice}</span>{activeRoutine && <button className={styles.stopButton} disabled={stopping} onClick={() => void stopDrafting()}>{stopping ? "Stopping…" : "Stop drafting"}</button>}{!batch && <button aria-label="Dismiss notification" onClick={() => setNotice("")}><X size={15} /></button>}</div>}
-    {canImportHosted && <div className={styles.sourceNotice}>Local drafts stay on this computer. Earlier Vercel drafts can be copied here without changing the originals. <button className={styles.textButton} disabled={importing || batch} onClick={() => void importHosted()}>{importing ? "Importing…" : "Import hosted drafts"}</button></div>}
+    {canImportHosted && <details className={styles.hostedImport}><summary>Looking for an earlier hosted draft?</summary><p>Import older Vercel drafts into this workspace. Existing local and hosted copies stay unchanged.</p><button className={styles.textButton} disabled={importing || batch} onClick={() => void importHosted()}>{importing ? "Importing…" : "Import hosted drafts"}</button></details>}
     {relevantSources.some(source => source.error) && <div className={styles.sourceNotice}>Showing last available Sheet data. A Relevant Jobs source needs attention. <a href="/data-sources">Check source</a></div>}
 
     <nav className={styles.stageTabs} aria-label="Application workflow">{buckets.map(item => <button key={item.id} aria-pressed={bucket === item.id} onClick={() => changeBucket(item.id)}>{item.label}<span>{counts[item.id]}</span></button>)}</nav>
@@ -277,10 +279,11 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
 
       <section className={styles.jobWorkspace} aria-label="Selected job workspace">
         {active ? <><div className={styles.detailHeader}><button className={styles.backButton} onClick={() => setMobileDetail(false)}><ArrowLeft size={15} />Back to jobs</button><div className={styles.detailEyebrow}><span>JOB WORKSPACE</span><Status stage={active.stage} draft={active.draft} /></div><div className={styles.detailTitle}><h3>{active.record.fields["Job Title"] || "Untitled job"}</h3>{upworkJobKey(active.record.fields["Job URL"]) && <a className={styles.iconButton} href={active.record.fields["Job URL"]} target="_blank" rel="noopener noreferrer" aria-label="Open original Upwork job"><ArrowUpRight size={17} /></a>}</div><p className={styles.detailMeta}><strong>{profile}</strong><span>·</span>{active.record.fields["Job ID"] ? `Job ${active.record.fields["Job ID"]}` : "Saved job"}<span>·</span>{budgetLabel(active.record.fields)}</p></div>
-          <nav className={styles.panelTabs} aria-label="Job workspace sections">{panes.map(item => <button key={item.id} aria-pressed={pane === item.id} disabled={(item.id === "answers" || item.id === "notes") && !active.draft?.hasResult} onClick={() => { setPane(item.id); updateLocation(profile, active.record.recordId, item.id); }}>{item.label}{item.id === "proposal" && active.draft?.hasResult && <span className={styles.tabDot} />}</button>)}</nav>
+          <nav className={styles.panelTabs} aria-label="Job workspace sections">{panes.map(item => <button key={item.id} aria-pressed={pane === item.id} disabled={item.needsDraft && !active.draft?.hasResult} onClick={() => { setPane(item.id); updateLocation(profile, active.record.recordId, item.id); }}>{item.label}{item.id === "proposal" && active.draft?.hasResult && <span className={styles.tabDot} />}</button>)}</nav>
           <div className={styles.detailBody}>
             <div hidden={pane !== "brief"}>
-              <div className={styles.nextAction}><div><h4>{active.draft?.hasResult ? "Your proposal is attached to this job" : active.draft ? "This job is in your drafting workflow" : active.stage === "applied" ? "This job is already applied to" : "Looks like a good fit?"}</h4><p>{active.draft?.hasResult ? "Open the draft to review the proposal, screening answers and supporting files." : "Review the brief and client signals before taking the next step."}</p></div>{active.draft?.hasResult ? <button className={styles.primaryButton} onClick={() => setPane("proposal")}><FileText size={15} />Review proposal</button> : !active.draft && active.stage !== "applied" ? <button className={styles.primaryButton} disabled={batch || !loaded || localExecution === undefined} onClick={() => void generate([active])}><Sparkles size={15} />Create proposal</button> : null}</div>
+              <div className={styles.metricStrip}>{[["Budget", budgetLabel(active.record.fields)], ["Hire rate", active.record.fields["Client Hire Rate"] || "—"], ["Client spent", active.record.fields["Client Total Spent"] || "—"], ["Fit score", active.record.fields["Total Fit Score (100)"] || "—"]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+              <div className={styles.nextAction}><div><h4>{active.draft?.hasResult ? "Your draft is ready to review" : active.draft ? "This job is in your drafting workflow" : active.stage === "applied" ? "Already applied on Upwork" : inputReady ? "Ready to write your proposal" : "First, add the complete job listing"}</h4><p>{active.draft?.hasResult ? "The cover letter, answers and research are saved with this job." : "AI setup holds the full listing, your instructions and relevant projects."}</p></div>{active.draft?.hasResult ? <button className={styles.primaryButton} onClick={() => selectJob(active, "proposal")}><FileText size={15} />Review proposal</button> : !active.draft && active.stage !== "applied" ? <button className={styles.primaryButton} disabled={batch || !loaded || localExecution === undefined} onClick={() => inputReady || localExecution === false ? void generate([active]) : selectJob(active, "inputs")}><Sparkles size={15} />{inputReady || localExecution === false ? "Create proposal" : "Set up proposal"}</button> : null}</div>
               {active.record.fields["Decision Notes"] && <section className={styles.factSection}><h4>Why this job matched</h4><p className={styles.description}>{active.record.fields["Decision Notes"]}</p></section>}
               <JobFacts record={active.record} title="The opportunity" fields={["Job Type", "Duration", "Experience Level", "Required Skills", "Primary Vertical", "Posted At"]} />
               <JobFacts record={active.record} title="Know your client" fields={["Client Country", "Client Hire Rate", "Client Total Spent", "Payment Verified", "Client Jobs Posted", "Client Open Jobs"]} />
@@ -288,10 +291,14 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
               <JobFacts record={active.record} title="Relevant proof" fields={["Matched Projects", "Portfolio / Demo Links", "Proof Availability", "Preferred Submission Profile"]} />
               <details className={styles.allFields}><summary>All source details</summary><dl className={styles.facts}>{Object.entries(active.record.fields).filter(([, value]) => value.trim()).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl></details>
             </div>
-            <ProposalInput key={`input/${profile}/${active.record.recordId}/${editorVersion}`} record={active.record} profile={profile} selection={choiceFor(active)} disabled={batch || active.draft?.execution?.routineActive} onDirty={setInputDirty} />
+            <div hidden={pane !== "inputs"}>
+            <div className={styles.sectionHeading}><span className={styles.eyebrow}>BEFORE YOU WRITE</span><h4>Give your writer the right context</h4><p>Save the complete listing, choose your proof, then create the draft.</p></div>
+            <ProposalInput key={`input/${profile}/${active.record.recordId}/${editorVersion}`} record={active.record} profile={profile} selection={choiceFor(active)} disabled={batch || active.draft?.execution?.routineActive} onDirty={setInputDirty} onReady={updateInputReady} />
             <ProjectPicker entries={catalogEntries} selection={choiceFor(active)} onChange={selection => setProjectSelections(current => ({ ...current, [`${profile}/${active.record.recordId}`]: selection }))} jobText={["Job Title", "Job Description", "Description", "Required Skills", "Primary Vertical", "Matched Projects", "Decision Notes"].map(key => active.record.fields[key] || "").join("\n")} disabled={batch || active.draft?.execution?.routineActive} error={catalogError || (!catalogSources.length ? "No external project catalog is connected. Add it in Data Sources; bundled case studies are no longer used." : undefined)} />
             {active.draft?.hasResult && <p className={styles.workspaceFootnote}>Changed project choices apply to your next AI revision; they do not change the current saved draft.</p>}
-            {active.draft?.hasResult ? <DraftEditor key={`${profile}/${active.draft.routine}/${active.draft.jobFile}/${editorVersion}`} link={active.draft} pane={pane} projectSelection={choiceFor(active)} inputDirty={inputDirty} onDirty={setDirty} onSaved={refresh} onNotice={setNotice} /> : pane !== "brief" && <div className={styles.draftEmpty}>
+            {!active.draft && active.stage !== "applied" && <div className={styles.setupAction}><span>{inputDirty ? "Save the listing before continuing." : inputReady ? "Listing saved. Your writer is ready." : "A complete job listing is required."}</span><button className={styles.primaryButton} disabled={!inputReady || inputDirty || batch || !loaded || localExecution === undefined} onClick={() => void generate([active])}><Sparkles size={15} />Create proposal</button></div>}
+            </div>
+            {active.draft?.hasResult ? <DraftEditor key={`${profile}/${active.draft.routine}/${active.draft.jobFile}/${editorVersion}`} link={active.draft} pane={pane} onPaneChange={next => selectJob(active, next)} projectSelection={choiceFor(active)} inputDirty={inputDirty} onDirty={setDirty} onSaved={refresh} onNotice={setNotice} /> : showsDraftEditor(pane) && <div className={styles.draftEmpty}>
               {active.draft?.status === "running" ? <LoaderCircle className={styles.spin} size={30} /> : active.draft?.status === "failed" ? <RefreshCw size={28} /> : <FileText size={30} strokeWidth={1.3} />}
               <h4>{active.draft?.status === "running" ? "Writing your proposal" : active.draft?.status === "failed" ? "This draft needs another attempt" : active.draft?.execution?.state === "not-started" ? "Drafting has not started" : active.draft ? "Your job is queued" : "A proposal starts with this job"}</h4>
               <p>{active.draft?.error || (active.draft?.status === "running" ? "The local writer is active. The proposal, answers and research will appear here. You can review another job in the meantime." : active.draft ? localExecution ? active.draft.execution?.state === "waiting" ? "Waiting for the earlier jobs in this active batch. You do not need to start it again." : "The brief is saved, but no writer is processing this job. Start drafting or cancel it below." : "Your connected AI can pick up this job. Results will appear here automatically when saved." : "Create a profile-specific proposal using your knowledge base and relevant case studies.")}</p>
@@ -311,7 +318,7 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
   </section>;
 }
 
-function DraftEditor({ link, pane, projectSelection, inputDirty, onDirty, onSaved, onNotice }: { link: JobDraft; pane: Pane; projectSelection: ProjectSelection; inputDirty: boolean; onDirty: (value: boolean) => void; onSaved: () => Promise<void>; onNotice: (value: string) => void }) {
+function DraftEditor({ link, pane, onPaneChange, projectSelection, inputDirty, onDirty, onSaved, onNotice }: { link: JobDraft; pane: Pane; onPaneChange: (pane: Pane) => void; projectSelection: ProjectSelection; inputDirty: boolean; onDirty: (value: boolean) => void; onSaved: () => Promise<void>; onNotice: (value: string) => void }) {
   const [fields, setFields] = useState({ proposal: "", screeningAnswers: "", researchNotes: "" });
   const [attachments, setAttachments] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -379,7 +386,7 @@ function DraftEditor({ link, pane, projectSelection, inputDirty, onDirty, onSave
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = `${link.title.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}-${link.profile}.md`; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1_000);
   }
 
-  return <div hidden={pane === "brief"} className={styles.editor}>
+  return <div hidden={!showsDraftEditor(pane)} className={styles.editor}>
     {error && <p role="alert" className={styles.editorError}>{error}</p>}
     {!loading && !ready && <button className={styles.secondaryButton} onClick={() => setLoadVersion(value => value + 1)}><RefreshCw size={14} />Retry opening proposal</button>}
     {loading ? <div className={styles.draftEmpty}><LoaderCircle size={25} className={styles.spin} /><p>Opening this job’s proposal…</p></div> : ready && <>
@@ -388,8 +395,9 @@ function DraftEditor({ link, pane, projectSelection, inputDirty, onDirty, onSave
       <div hidden={pane !== "proposal"}><label className={styles.editorLabel} htmlFor="proposal-body">Cover letter<span>Client-facing copy. Keep research and internal notes out of this field.</span></label><textarea id="proposal-body" className={styles.proposalText} disabled={saving || revisionBusy} value={fields.proposal} onChange={event => update("proposal", event.target.value)} /><p className={styles.wordCount}>{fields.proposal.trim() ? fields.proposal.trim().split(/\s+/).length : 0} words<span>{fields.proposal.length} characters</span></p></div>
       <div hidden={pane !== "answers"}><label className={styles.editorLabel} htmlFor="screening-answers">Screening answers<span>Answers stay separate from the cover letter. Verify the exact questions on Upwork.</span></label>{!fields.screeningAnswers.trim() && <p className={styles.editorError}>Pending verification: this draft contains no screening answers. Confirm the job’s exact questions on Upwork before final review.</p>}<textarea id="screening-answers" className={styles.proposalText} disabled={saving || revisionBusy} value={fields.screeningAnswers} onChange={event => update("screeningAnswers", event.target.value)} placeholder="Add the job’s screening questions and your answers…" /></div>
       <div hidden={pane !== "notes"}><label className={styles.editorLabel} htmlFor="research-notes">Research & internal notes<span>Client context, selected case studies, demo links and anything to verify.</span></label><textarea id="research-notes" className={styles.notesText} disabled={saving || revisionBusy} value={fields.researchNotes} onChange={event => update("researchNotes", event.target.value)} /><section className={styles.attachments}><div><h4>Attachments <span>{attachments.length}</span></h4><button className={styles.secondaryButton} disabled={uploading} onClick={() => fileInput.current?.click()}>{uploading ? <LoaderCircle size={14} className={styles.spin} /> : <Paperclip size={14} />}Add file</button><input ref={fileInput} type="file" className={styles.fileInput} aria-label="Attach a file to this proposal" onChange={event => void upload(event)} /></div><p>Supporting files for this job and profile only. Up to 10 MB each.</p>{attachments.length ? <ul>{attachments.map(file => <li key={file}><Paperclip size={14} /><a href={`/api/integrations/routines/attachments?${new URLSearchParams({ routine: link.routine, jobFile: link.jobFile, file: file.slice(attachmentPrefix.length) })}`} download>{file.slice(attachmentPrefix.length)}</a><ArrowDownToLine size={13} /></li>)}</ul> : <div className={styles.noAttachments}>No files attached to this proposal yet.</div>}</section></div>
-      <div hidden={pane !== "proposal"}><ProposalStudio link={link} fields={fields} dirty={dirty || inputDirty} saving={saving} savedAt={savedAt} baseHash={baseHash} projectSelection={projectSelection} onBusy={setRevisionBusy} onUnsavedChange={setConversationDirty} onSaved={onSaved} onNotice={onNotice} onReload={() => { if (!dirty || window.confirm("Discard unsaved changes and reload the saved draft?")) { setDirty(false); setLoadVersion(value => value + 1); } }} onUse={(result, saved, hash) => { setFields(result); setDirty(!saved); if (hash) setBaseHash(hash); if (saved) setSavedAt(new Date().toISOString()); }} /></div>
-      <div className={styles.saveBar}><span>{dirty ? <><span className={styles.unsavedDot} />Unsaved changes</> : <><Check size={14} />All changes saved</>}</span><div><button className={styles.secondaryButton} disabled={saving || revisionBusy || !baseHash || !dirty || !Object.values(fields).some(value => value.trim())} onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</button><button className={styles.primaryButton} disabled={saving || revisionBusy || !baseHash || !fields.proposal.trim() || (link.status === "reviewed" && !dirty)} onClick={() => void save(true)}><CheckCheck size={15} />{link.status === "reviewed" && !dirty ? "Reviewed" : "Mark reviewed"}</button></div></div>
+      <div hidden={pane !== "conversation"}><ProposalStudio link={link} fields={fields} dirty={dirty || inputDirty} saving={saving} savedAt={savedAt} baseHash={baseHash} projectSelection={projectSelection} onBusy={setRevisionBusy} onUnsavedChange={setConversationDirty} onSaved={onSaved} onNotice={onNotice} onReload={() => { if (!dirty || window.confirm("Discard unsaved changes and reload the saved draft?")) { setDirty(false); setLoadVersion(value => value + 1); } }} onUse={(result, saved, hash) => { setFields(result); setDirty(!saved); if (hash) setBaseHash(hash); if (saved) setSavedAt(new Date().toISOString()); }} /></div>
+      <div hidden={pane !== "proposal"} className={styles.refineBar}><div><Sparkles size={16} /><span>Want a stronger draft?</span></div><button className={styles.textButton} onClick={() => onPaneChange("conversation")}>Refine with AI<ChevronRight size={15} /></button><button className={styles.textButton} onClick={() => onPaneChange("inputs")}>Edit AI setup</button></div>
+      <div hidden={pane === "conversation" && !dirty} className={styles.saveBar}><span>{dirty ? <><span className={styles.unsavedDot} />Unsaved changes</> : <><Check size={14} />All changes saved</>}</span><div><button className={styles.secondaryButton} disabled={saving || revisionBusy || !baseHash || !dirty || !Object.values(fields).some(value => value.trim())} onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</button><button className={styles.primaryButton} disabled={saving || revisionBusy || !baseHash || !fields.proposal.trim() || (link.status === "reviewed" && !dirty)} onClick={() => void save(true)}><CheckCheck size={15} />{link.status === "reviewed" && !dirty ? "Reviewed" : "Mark reviewed"}</button></div></div>
       <p className={styles.reviewNote}><Clock3 size={13} />Reviewing or saving a draft does not submit an application or spend Connects.</p>
     </>}
   </div>;
