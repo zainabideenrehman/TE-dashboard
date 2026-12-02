@@ -10,6 +10,18 @@ test("production Next configuration loads natively without a runtime TypeScript 
   assert.equal(nextConfig.experimental.cpus, 1);
 });
 
+test("owner-approved VPS proxy allows any client IP without opening the backend or removing HTTPS", async () => {
+  const config = await readFile(new URL("../deploy/vps/nginx-ip.conf", import.meta.url), "utf8");
+  assert.doesNotMatch(config, /^\s*(?:allow|deny)\s/m);
+  assert.doesNotMatch(config, /__CLIENT_IP__/);
+  assert.match(config, /listen 8443 ssl;/);
+  assert.match(config, /ssl_protocols TLSv1\.2 TLSv1\.3;/);
+  assert.match(config, /proxy_pass http:\/\/127\.0\.0\.1:3100;/);
+  assert.match(config, /proxy_set_header Host \$http_host;/);
+  assert.match(config, /proxy_set_header X-Forwarded-Proto https;/);
+  assert.match(config, /production dashboard login/);
+});
+
 test("VPS export includes only hashed accounts, a fresh session secret and Google runtime configuration", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "te-vps-export-"));
   try {

@@ -7,7 +7,7 @@ This is the current operational guide. Earlier milestone reports describe histor
 - GitHub repository: https://github.com/zainabideenrehman/TE-dashboard
 - Deployment branch: `feature/integrations-apply-workflow`.
 - VPS: `ubuntu@37.27.14.2`.
-- Protected app: https://37.27.14.2:8443 (current IP allowlist and self-signed certificate still apply).
+- Dashboard: https://37.27.14.2:8443 (HTTPS and dashboard login; reachable from any client IP, as explicitly authorized by the owner on 2026-12-02). The self-signed certificate still applies.
 - Architecture: one Next.js container containing the UI, routes and official subscription CLIs. Vercel remains a separate deployment using the existing MCP method. This change does not deploy a second backend or change Vercel configuration.
 
 ```text
@@ -79,7 +79,7 @@ The deployer runs the source safety scanner against the Git-only release before 
 
 An authenticated post-start smoke check verifies login guards, saved-routine reads, SQLite, CLI readiness and source reads. A failing candidate restores only the previous dashboard image. The successful-release pointer/commit is not advanced on failure. A failed SHA is not automatically rebuilt repeatedly: push a fix or inspect the cause and explicitly retry. Existing releases and rollback images are retained; automatic pruning and off-server backups are **not configured**. Monitor disk space and plan secure backups separately.
 
-The updater does not restart Nginx, PM2 or other containers; it never runs broad stop/prune commands, removes volumes or resets Git. Runtime memory/CPU/PID limits, loopback publishing, read-only container filesystem, Google read-only scope and infrastructure allowlist stay in place.
+The updater does not restart Nginx, PM2 or other containers; it never runs broad stop/prune commands, removes volumes or resets Git. Runtime memory/CPU/PID limits, loopback publishing, read-only container filesystem, Google read-only scope, HTTPS and production authentication stay in place. The owner explicitly removed this dashboard's client-IP allowlist on 2026-12-02 so existing account holders can sign in from other networks. Do not silently restore a fixed-IP rule. This exception does not authorize opening backend port 3100, disabling authentication, changing SSH/firewalls or modifying other Nginx sites.
 
 ### Operator checks (not needed for routine pushes)
 

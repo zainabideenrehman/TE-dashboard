@@ -8,6 +8,7 @@ Create an extensible, read-only agency operations dashboard that reads existing 
 - Don't ask for production sheet exports or credentials to start. Make a realistic, clearly labeled synthetic demo dataset and build a fully functional local demo first.
 - Google Sheets API calls are server-side using Application Default Credentials or Cloud Run's assigned service account. Scope must be `https://www.googleapis.com/auth/spreadsheets.readonly`. Never expose credentials to the browser or commit keys/secrets.
 - No dashboard Google OAuth/login. During development, bind to localhost. Before exposing this app on a network, enforce access at the network/infrastructure layer. Do not publicly expose employee or finance data or sheet-management endpoints.
+- Owner-approved exception (2026-12-02): the existing VPS dashboard HTTPS login must be reachable from any client IP. Do not reintroduce its fixed-IP allowlist. Keep fail-closed production login, MCP authentication, HTTPS and loopback-only backend publishing; private data and management APIs still require authentication. This does not authorize changes to other sites, SSH or host firewall rules.
 - Never access credential sheets. Leave salary and finance out of MVP.
 - No Grokbot integration for now; it will update the source Sheets externally later.
 
