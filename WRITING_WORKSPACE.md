@@ -1,28 +1,28 @@
 # Dashboard-managed writing workspace
 
-**Current input corrections:** see [full-page intake, external-only evidence and review flow](PROPOSAL_INPUT_AUDIT.md). Bundled portfolio studies/index are retired. New untouched defaults use 350 / 250-word ceilings, and actual listing text is required before CLI generation. The printable [flow guide](docs/proposal-writing-flow.html) shows the complete path.
+**Focused proposal workflow (2026-12-03):** proposals now use one dashboard playbook, optional profile details and manually selected compact project summaries. Imported Markdown commands are archived, not prompt attachments. Full listing text remains required and is placed before the guidance and proof. Historical proposals and exact snapshots are unchanged. See also [input audit](PROPOSAL_INPUT_AUDIT.md) and the printable [flow guide](docs/proposal-writing-flow.html).
 
 ## Where to review
 
 Open **Upwork BD → Writing settings**. This controls the private CLI writer on the VPS and on local development machines. The existing Vercel MCP workflow is retained unchanged; this milestone does not automatically inject these settings into a separate ChatGPT conversation through MCP.
 
-- Edit the shared writing prompt and separate **ZAIN / HASSAN** approved profile facts.
-- Each profile has four independent prompts: **Initial proposal**, **Proposal revision**, **Client reply**, and **Follow-up**. Set standard and small fixed-budget cover-letter word limits.
-- Inspect and edit the imported Markdown documents under **Skills & imported knowledge**. Enable a document for particular profiles/stages, or add a custom writing skill.
+- **Shared proposal guidance:** one editable playbook distinguishes broad hiring, defined builds and specific fixes instead of forcing a single opening.
+- **Optional profile details:** separate **ZAIN / HASSAN** facts and extra proposal guidance, a direct/consultative/technical voice and cover-letter word ceilings. Empty facts mean no personal claims, not a missing-setup error.
+- **Project summary library:** prepare, edit and review compact project proof cards. Source extraction makes no AI call; it creates an explicitly unreviewed, literal extract, not a verified delivery claim. Save supported capabilities and exclusions before marking reviewed.
 - Save explicitly. Conflicting saves return an error instead of overwriting another tab. Historical settings can be loaded into the editor and published as a new revision. Existing drafts and their recorded inputs never change merely because settings change.
-- Repository instructions are imported **once**, on first use. Subsequent repository changes do not silently replace saved writing settings. Loom/magnet/sheet commands start disabled because they are not part of ordinary proposal drafting.
+- The one-time focused-policy migration archives the prior full configuration and installs the consolidated playbook. Existing facts, custom profile guidance and word limits are retained. Legacy Markdown documents and later-stage prompts stay in a collapsed, read-only archive. They are not appended to new initial/revision requests. The current action alone is sent; reply/follow-up actions retain their own stage prompts.
 
 The fixed application rules for authentication, identity, confidentiality, restricted tools, separated output, and human review remain visible but not editable. Prompts are writing instructions, not executable code. Do not paste secrets into them.
 
 ## Projects and exact input
 
-Use the existing per-job project picker to choose **one–three projects**, or keep automatic suggestions. The read-only Sheet/Drive catalog remains authoritative for those projects. Only selected case-study evidence and relevant bounded excerpts are sent, not the whole folder, all historical proposals, or video contents. Documented links are not evidence of a live website check or a watched video.
+Use the per-job picker to choose **one–three projects manually**. Former suggestions were weighted catalog keyword matches, not verified relevance; automatic selection is paused for new writing. The Sheet/Drive catalog remains read-only. Only saved compact proof cards are sent, not raw case-study documents, imported commands, the entire catalog or video contents. Public links are not evidence of a live website check or a watched video. Each card has revision, extraction/edit dates, a catalog source date, source hashes, review status and warnings. Source documents remain unchanged. Existing cards are reused until an explicit source refresh; a changed catalog date/link or failed refresh marks the card stale. Unannounced remote document edits require an explicit refresh to discover them.
 
-Every new CLI-generated proposal/revision records its configuration revision, selected skills and sources, and exact text argument passed to the CLI, including its message framing. Open the job's **AI & versions → Version history → View exact prompt**. Reply/follow-up drafts also have **View exact prompt**. A resumed run additionally uses its earlier, job-only CLI session context; the snapshot is the new input, not an export of the CLI's internal conversation or provider system prompt. Legacy drafts without captured inputs report that fact; the app cannot reconstruct them exactly.
+Every new CLI response records its writing revision, sources and exact sent text, including message framing. Open the job's **AI & versions → Job conversation → Sent to AI** next to its response; version history also retains input access. Writer identity and fresh/resumed status are recorded for new runs. A resumed run additionally retains earlier job-only CLI context; the snapshot is the new input, not an export of the provider's system prompt or private reasoning. Legacy snapshots remain unchanged and explicitly disclose unknown session context.
 
 The job workspace separates **Job brief**, **AI setup** (full listing, preview and project choices), **Proposal**, **Answers**, **Notes & files**, and **AI & versions** (conversation, evidence and history). Switching these views does not discard edits. Leaving the job/profile or Upwork view still asks before discarding unsaved content. Saved drafts remain linked to their exact job and profile; URLs using the older brief/proposal/answers/notes names still work.
 
-Skill/evidence input is bounded, and oversized final prompts fail clearly rather than silently dropping conversation context. Current bounds include 100 documents, 1.5 million configuration characters, 100,000 knowledge characters and 120,000 UTF-8 bytes for the assembled CLI prompt. Selected case-study retrieval keeps its existing 80,000-character evidence budget. A very large conversation can require a later summarization/archive feature; no automatic summary is fabricated.
+Proof cards are capped at 4,000 characters each; at most three are selected. The 120,000 UTF-8-byte final CLI limit remains enforced without silently dropping job text. The complete full listing and questions are preserved, while spreadsheet score breakdowns, sync fields, raw Drive references and bulky provenance JSON stay outside the model message. Audit provenance remains saved with the version. Long conversations may still require a future explicit archive/checkpoint feature; they are not silently truncated.
 
 ## The job conversation
 
@@ -35,7 +35,7 @@ Open **Apply Jobs → Proposals → View proposal**. The **Job conversation** be
 5. Choose **Draft follow-up** when appropriate. It cannot invent a client response, elapsed time, submission receipt, deadline or progress.
 6. Edit/copy a reply or follow-up draft. Prior saved message text is retained. The main proposal is never replaced by a message draft, and nothing is sent automatically.
 
-Both providers can use these saved instructions through the existing official CLI adapter. Continuing a provider resumes only that job's exact session where available; switching providers sends the saved context instead. Usage failures and Stop preserve the last saved proposal and conversation. In-flight AI actions share the dashboard's deployment drain protection. Do not assume a saved draft or manual status is an Upwork submission receipt.
+Both providers use the same focused instructions through the official CLI adapter. Resumption requires the same job, provider, focused-policy session and unchanged writing/evidence fingerprint. Changing the listing, settings, chosen cards or provider starts fresh, using the canonical saved proposal for revisions. Older bulky-context sessions are not resumed. Usage failures and Stop preserve saved work. Do not treat any draft or manual status as an Upwork submission receipt.
 
 ## Persistence and boundaries
 
@@ -43,6 +43,7 @@ The existing SQLite database currently stores **Local Chat** conversations, mess
 
 - Local/VPS writing configuration: `PROPOSAL_KNOWLEDGE_DIR/proposals/writing-settings.json`, with prior configurations in `writing-settings-revision-N.json`.
 - Each routine retains its brief, current proposal and private per-job `history-<hash>.json` containing proposal versions, prompt snapshots, research, conversation messages and message edit history. Attachments keep their existing per-job storage.
+- Versioned project summaries use `project-summary-<hash>.json` and `project-summary-<hash>-revision-N.json` in the same private proposal root. They are never committed, uploaded to source Drive or erased by image replacement. Summaries have optimistic revision checks; failed source refreshes retain last-good content and original source dates.
 - VPS: all of this lives in the existing persistent **shared/proposals** mount, outside Git and the immutable application image. Local configuration is not synchronized to VPS just by pushing source code.
 - Vercel configuration uses private Blob objects with conditional ETag saves. It is separate state, not a copy of the VPS settings.
 - Sheets remain read-only sources for jobs, applied-job records and authoritative business statuses. Normal browsing never invokes AI.

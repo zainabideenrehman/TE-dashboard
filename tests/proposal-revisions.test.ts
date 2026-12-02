@@ -120,9 +120,10 @@ test("retrieval reads only approved files, records short-budget rules, and can r
   assert.ok(pack.evidence.fingerprint); assert.doesNotMatch(pack.content, /MUST NOT ENTER PROMPT/);
   const current = { proposal: "Previous draft", screeningAnswers: "", researchNotes: "" };
   const full = proposalPrompt("ZAIN", brief, pack, { instruction: "Revise", current });
-  assert.match(full, /Never invent proof\./); assert.match(full, /NAME the relevant project/);
+  assert.doesNotMatch(full, /Never invent proof\./, "Archived file instructions are not sent");
+  assert.match(full, /Name a relevant public project/); assert.match(full, /Previous draft/);
   const reused = proposalPrompt("ZAIN", brief, pack, { instruction: "Revise", current, reuseKnowledge: true });
-  assert.doesNotMatch(reused, /Never invent proof\./); assert.match(reused, /same fingerprint/); assert.match(reused, /Previous draft/);
+  assert.doesNotMatch(reused, /Never invent proof\./); assert.equal(reused, full, "Compact instructions and summaries remain explicit even on resumed runs");
   const checks = proposalChecks({ ...current, proposal: "word ".repeat(101) }, pack.evidence);
   assert.ok(checks.some(check => check.id === "length"));
   assert.notEqual(draftFingerprint(current), draftFingerprint({ ...current, proposal: "Changed" }));

@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 
 export function publicInput(input?: WritingInput) {
   if (!input) return undefined;
-  return { configRevision: input.configRevision, profile: input.profile, stage: input.stage, createdAt: input.createdAt, sources: input.sources, skillIds: input.skillIds };
+  return { configRevision: input.configRevision, profile: input.profile, stage: input.stage, createdAt: input.createdAt, sources: input.sources, skillIds: input.skillIds, writer: input.writer, context: input.context };
 }
 export function publicThread(thread?: JobThread): JobThread {
   return { ...thread, messages: (thread?.messages || []).map(message => ({ ...message, input: undefined, contentHash: messageHash(message.content) })) };

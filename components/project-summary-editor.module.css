@@ -1,0 +1,32 @@
+.editor { display:grid; gap:14px; min-width:0; margin-top:18px; }
+.editor p { margin:0; }
+.editor > p[role=status] { display:flex; align-items:center; gap:7px; }
+.toolbar { display:flex; flex-wrap:wrap; align-items:end; gap:12px; }
+.toolbar label { flex:1; min-width:180px; margin:0; }
+.toolbar select { width:100%; }
+.toolbar button { flex:none; }
+.editor .hint { color:var(--muted); font-size:12px; line-height:1.8; }
+.metadata { display:flex; flex-wrap:wrap; align-items:center; gap:10px; color:var(--muted); font-size:12px; }
+.metadata strong { color:#9a661e; font-weight:550; }
+.badge { padding:5px 9px; border:1px solid #e7d5af; border-radius:6px; background:#fffaf0; color:#85612a; }
+.badge[data-reviewed=true] { border-color:#b8dacd; background:#eef8f2; color:#27634f; }
+.editor .contentLabel { margin:0; }
+.contentLabel textarea { min-height:250px; }
+.footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.footer > span { color:var(--muted); font-size:12px; }
+.footer > div { display:flex; flex-wrap:wrap; gap:8px; }
+.editor .primary { background:var(--brand); color:white; border-color:var(--brand); }
+.error,.warning,.notice,.empty { padding:12px 14px; border:1px solid #e8d7b9; border-radius:8px; background:#fffbf4; color:#89642e; font-size:12px; line-height:1.8; }
+.error { background:#fff6ef; border-color:#f0d5c7; color:#934d30; }
+.error > span { display:block; }
+.error button { margin:8px 0 0; }
+.warning p + p { margin-top:6px; }
+.notice { display:flex; align-items:start; gap:7px; background:#eef9f3; border-color:#c5e4d9; color:#27634f; }
+.notice svg { flex:none; margin-top:3px; }
+.sources { border-top:1px solid var(--border); padding-top:14px; min-width:0; }
+.sources summary { cursor:pointer; }
+.sources p { margin:10px 0; overflow-wrap:anywhere; }
+.sources a { color:var(--brand); text-decoration:underline; }
+.sources code { font-size:11px; overflow-wrap:anywhere; }
+.sources ul { padding-left:25px; font-size:12px; line-height:1.9; overflow-wrap:anywhere; }
+@media(max-width:600px) { .toolbar button { width:100%; justify-content:center; } .footer { align-items:start; } .footer > div { width:100%; } .footer button { flex:1; justify-content:center; } }

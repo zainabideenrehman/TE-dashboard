@@ -82,3 +82,33 @@
 .history article button { min-height:34px; }
 .promptView textarea { font-size:12px; }
 @media(max-width:600px) { .chat { padding:15px; } .chat textarea,.composerFooter select { font-size:16px; } .composerFooter .send { width:100%; justify-content:center; } }
+
+.messages { display:grid; gap:16px; max-height:none; overflow:visible; padding:4px 0 12px; }
+.messages > article { width:100%; max-width:100%; box-sizing:border-box; margin:0; padding:15px; }
+.messages > article > span { font-size:12px; line-height:1.8; flex-wrap:wrap; }
+.messages .userMessage { width:min(92%,850px); margin-left:auto; }
+.messages .userMessage[data-full-job=true] { width:100%; background:var(--subtle); border:1px solid var(--border); }
+.fullJob { margin-top:10px; }
+.fullJob > p { max-height:300px; overflow:auto; padding:10px 2px; font-size:13px; line-height:1.9; scrollbar-width:thin; }
+.received { margin-top:16px; }
+.received h5 { margin:0 0 8px; font-size:12px; font-weight:650; color:var(--ink); }
+.received section + section { margin-top:20px; padding-top:16px; border-top:1px solid var(--border); }
+.messages .received p { color:var(--ink); font-size:13px; line-height:1.95; }
+.sentInput { margin-top:12px; border:1px solid #cddfe2; border-radius:8px; background:#f7fafb; }
+.messages .sentInput > summary { padding:10px 12px; color:#386573; font-weight:600; }
+.inputSnapshot { min-width:0; padding:0 12px 12px; }
+.inputMetadata { display:grid; gap:5px; margin:10px 0; font-size:12px; }
+.inputMetadata span { color:var(--muted); }
+.inputSnapshot pre { max-height:550px; margin:12px 0; padding:16px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; border:1px solid #d9e5e8; border-radius:8px; background:white; color:#304a56; font:12px/1.85 ui-monospace,SFMono-Regular,monospace; scrollbar-width:thin; }
+.inputSnapshot .contextNotice { border-left:3px solid #9dbfc6; background:#edf4f7; padding:9px 12px; font-size:12px; }
+.inputSnapshot ul { margin:10px 0; padding-left:20px; font-size:12px; line-height:1.9; overflow-wrap:anywhere; }
+.inputSnapshot .messageActions > span { font-size:11px; color:var(--muted); }
+.messages .legacyInput { margin:12px 0; padding:9px 12px; border-radius:6px; background:#f8f5ed; color:#876f44; font-size:12px; }
+.internalNotes { margin:16px 0 10px; border-left:3px solid #dfcda9; padding:10px 12px; background:#fffaf1; }
+.messages .internalNotes > summary { color:#876f44; }
+.messages .internalNotes p { color:#685d4b; font-size:12px; }
+.originalResponse { margin:14px 0 10px; padding-top:10px; border-top:1px solid var(--border); }
+.originalResponse > p { max-height:350px; overflow:auto; }
+.sentInput > p[role=status] { display:flex; align-items:center; gap:7px; padding:0 12px 12px; }
+.promptView .inputSnapshot { padding:10px 0 0; }
+@media(max-width:600px) { .messages > article { padding:12px; } .inputSnapshot pre { padding:11px; font-size:11px; } .messages .userMessage { width:96%; } }

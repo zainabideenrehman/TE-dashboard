@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
         assertFullDescription(context.intake);
         const knowledge = await readProposalKnowledge(context.content, summary.profile, job.projectSelection);
         const prompt = proposalPrompt(summary.profile, context.content, knowledge);
-        const input = writingInput(summary.profile, "proposal", prompt, knowledge);
+        const input = writingInput(summary.profile, "proposal", prompt, knowledge, model);
         const { output, session } = await writeWithCli({ model, title: job.title, prompt, signal: controller.signal });
         session.knowledgeFingerprint = knowledge.evidence.fingerprint;
         bindJobSession(session, context.content);
@@ -84,6 +84,7 @@ export async function POST(request: NextRequest) {
           const history = await readProposalHistory(routine, job.jobFile);
           history.evidence = knowledge.evidence; history.session = session;
           const version = addVersion(history, sections, "generated", { evidence: knowledge.evidence, input });
+          session.lastInputId = version.id;
           appendMessage(ensureJobThread(history, context.content), { role: "assistant", stage: "proposal", content: serializeProposalResult(sections), versionId: version.id, writing: publicInput(input) });
           await writeProposalHistory(routine, job.jobFile, history);
           await writeRoutineFiles(routine, [{ name: current.resultFile, content: output }]);

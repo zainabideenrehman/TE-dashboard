@@ -4,7 +4,7 @@ import type { ProposalEvidence } from "./proposal-knowledge";
 import type { ProposalResult } from "./proposal-workflow";
 import type { JobThread, WritingInput } from "./writing-config";
 
-export type WriterSession = { model: "chatgpt" | "claude"; conversationId: string; cliSessionId: string | null; knowledgeFingerprint?: string; briefFingerprint?: string; materialPolicy?: "external-catalog" };
+export type WriterSession = { model: "chatgpt" | "claude"; conversationId: string; cliSessionId: string | null; knowledgeFingerprint?: string; briefFingerprint?: string; materialPolicy?: "external-catalog"; promptPolicy?: "focused-v1"; lastInputId?: string };
 export type ProposalVersion = { id: string; createdAt: string; kind: "original" | "generated" | "manual" | "revision"; instruction?: string; result: ProposalResult; applied: boolean; evidence?: ProposalEvidence; input?: WritingInput };
 export type ProposalHistory = { version: 1; entries: ProposalVersion[]; evidence?: ProposalEvidence; session?: WriterSession; lastError?: string; thread?: JobThread };
 export function draftFingerprint(result: ProposalResult) { return createHash("sha256").update(JSON.stringify([result.proposal, result.screeningAnswers, result.researchNotes])).digest("hex"); }

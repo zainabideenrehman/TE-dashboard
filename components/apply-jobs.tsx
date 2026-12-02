@@ -178,7 +178,10 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
   const catalogSources = sources.filter(source => source.dataType === "project-catalog");
   const catalogEntries = catalogSources.filter(source => source.version).flatMap(source => source.data?.projectCatalog || []);
   const catalogError = catalogSources.flatMap(source => source.error ? [`${source.displayName}: ${source.error}`] : !source.version ? [`${source.displayName}: publish its mapping before selecting projects.`] : []).join(" ");
-  const choiceFor = (entry: Entry): ProjectSelection => projectSelections[`${profile}/${entry.record.recordId}`] || entry.draft?.projectSelection || { mode: "automatic", projectIds: [] };
+  const choiceFor = (entry: Entry): ProjectSelection => {
+    const choice = projectSelections[`${profile}/${entry.record.recordId}`] || entry.draft?.projectSelection;
+    return choice?.mode === "manual" ? choice : { mode: "manual", projectIds: [] };
+  };
 
   useEffect(() => {
     if (initialJobOpened.current || !loaded || !selected) return;
@@ -211,8 +214,11 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
     if (!targets.length || runLock.current || !loaded || localExecution === undefined) return;
     if (targets.length > 25) { setActionError("Select up to 25 jobs per batch."); return; }
     if (inputDirty) { setActionError("Save the full listing before creating a proposal."); setPane("inputs"); return; }
-    try { for (const entry of targets) validateProjectSelection(choiceFor(entry)); }
-    catch (error) { setActionError(error instanceof Error ? error.message : "Choose one to three projects, or use automatic matching."); return; }
+    try { for (const entry of targets) {
+      const choice = validateProjectSelection(choiceFor(entry));
+      if (catalogEntries.length && !choice.projectIds.length) throw Error(`Choose 1–3 projects in AI setup for “${entry.record.fields["Job Title"]}” before creating its proposal.`);
+    } }
+    catch (error) { setActionError(error instanceof Error ? error.message : "Choose one to three relevant projects."); setPane("inputs"); return; }
     if (!selectJob(targets[0], "proposal")) return;
     initialJobOpened.current = true;
     runLock.current = true; setBatch(true); setNotice("Preparing the selected job briefs…"); setActionError("");
@@ -315,7 +321,7 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
             <ProposalInput key={`input/${profile}/${active.record.recordId}/${editorVersion}`} record={active.record} profile={profile} selection={choiceFor(active)} disabled={batch || active.draft?.execution?.routineActive} onDirty={setInputDirty} onReady={updateInputReady} />
             <ProjectPicker entries={catalogEntries} selection={choiceFor(active)} onChange={selection => setProjectSelections(current => ({ ...current, [`${profile}/${active.record.recordId}`]: selection }))} jobText={["Job Title", "Job Description", "Description", "Required Skills", "Primary Vertical", "Matched Projects", "Decision Notes"].map(key => active.record.fields[key] || "").join("\n")} disabled={batch || active.draft?.execution?.routineActive} error={catalogError || (!catalogSources.length ? "No external project catalog is connected. Add it in Data Sources; bundled case studies are no longer used." : undefined)} />
             {active.draft?.hasResult && <p className={styles.workspaceFootnote}>Changed project choices apply to your next AI revision; they do not change the current saved draft.</p>}
-            {!active.draft && active.stage !== "applied" && <div className={styles.setupAction}><span>{inputDirty ? "Save the listing before continuing." : inputReady ? "Listing saved. Your writer is ready." : "A complete job listing is required."}</span><button className={styles.primaryButton} disabled={!inputReady || inputDirty || batch || !loaded || localExecution === undefined} onClick={() => void generate([active])}><Sparkles size={15} />Create proposal</button></div>}
+            {!active.draft && active.stage !== "applied" && <div className={styles.setupAction}><span>{inputDirty ? "Save the listing before continuing." : !choiceFor(active).projectIds.length && catalogEntries.length ? "Choose 1–3 relevant projects above." : inputReady ? "Listing saved. Your writer is ready." : "A complete job listing is required."}</span><button className={styles.primaryButton} disabled={!inputReady || inputDirty || batch || !loaded || localExecution === undefined || (catalogEntries.length > 0 && !choiceFor(active).projectIds.length)} onClick={() => void generate([active])}><Sparkles size={15} />Create proposal</button></div>}
             </div>
             {active.draft?.hasResult ? <DraftEditor key={`${profile}/${active.draft.routine}/${active.draft.jobFile}/${editorVersion}`} link={active.draft} pane={pane} onPaneChange={next => selectJob(active, next)} projectSelection={choiceFor(active)} inputDirty={inputDirty} onDirty={setDirty} onSaved={refresh} onNotice={setNotice} /> : showsDraftEditor(pane) && <div className={styles.draftEmpty}>
               {active.draft?.status === "running" ? <LoaderCircle className={styles.spin} size={30} /> : active.draft?.status === "failed" ? <RefreshCw size={28} /> : <FileText size={30} strokeWidth={1.3} />}

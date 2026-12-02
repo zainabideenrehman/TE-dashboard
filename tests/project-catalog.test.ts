@@ -87,7 +87,8 @@ test("project suggestions are deterministic and manual picks are exact, bounded 
   assert.equal(rankProjects("Stripe Shopify webhook bug", entries)[0].project.name, "Signal Shop");
   const choice = validateProjectSelection({ mode: "manual", projectIds: [entries[1].projectId] });
   assert.equal(selectCatalogProjects("Stripe Shopify webhook bug", entries, choice)[0].project.name, "Voice Desk");
-  assert.throws(() => validateProjectSelection({ mode: "manual", projectIds: [] }), /one and three/);
+  assert.deepEqual(validateProjectSelection({ mode: "manual", projectIds: [] }), { mode: "manual", projectIds: [] });
+  assert.deepEqual(validateProjectSelection(undefined), { mode: "manual", projectIds: [] });
   assert.throws(() => validateProjectSelection({ mode: "manual", projectIds: ["catalog:1", "catalog:2", "catalog:3", "catalog:4"] }), /one and three/);
   assert.throws(() => selectCatalogProjects("x", entries, { mode: "manual", projectIds: ["catalog:missing"] }), /missing/);
 });

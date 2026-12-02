@@ -12,7 +12,7 @@ import { createProposalRoutine, loadRoutine } from "../lib/proposal-routine";
 import { readProposalHistory } from "../lib/proposal-history";
 import { readProposalKnowledge, writeWithCli, writerError } from "../lib/proposal-writer";
 import { readWritingSettings, saveWritingSettings } from "../lib/writing-settings";
-import { validateWritingConfig } from "../lib/writing-config";
+import { validateWritingConfig, focusedCommonPrompt } from "../lib/writing-config";
 import { stageForJob } from "../lib/apply-jobs-view";
 import type { UpworkKnowledgeRecord } from "../lib/domain";
 import { accounts, cookieName, createSession } from "../lib/auth";
@@ -57,7 +57,8 @@ test("writing settings seed only approved files once, support scoped profile ski
   config.documents.push({ id: "zain-skill", name: "Zain hook", content: "ZAIN_ONLY_INITIAL_SKILL", enabled: true, profiles: ["ZAIN"], stages: ["proposal"] });
   assert.equal((await SAVE_SETTINGS(req({ config, baseRevision: 1 }, "PUT"))).status, 200);
   assert.equal((await SAVE_SETTINGS(req({ config, baseRevision: 1 }, "PUT"))).status, 409);
-  const zain = await readProposalKnowledge("Shopify checkout", "ZAIN"); assert.match(zain.content, /ZAIN_ONLY_INITIAL_SKILL/); assert.equal(zain.writing?.profilePrompt, "ZAIN_INITIAL_PROMPT");
+  const zain = await readProposalKnowledge("Shopify checkout", "ZAIN"); assert.doesNotMatch(zain.content, /ZAIN_ONLY_INITIAL_SKILL|SEED_RULE/); assert.equal(zain.writing?.profilePrompt, "ZAIN_INITIAL_PROMPT");
+  assert.deepEqual(zain.writing?.skillIds, [], "Archived skills are editable history, not implicit prompt attachments");
   assert.doesNotMatch((await readProposalKnowledge("Shopify checkout", "HASSAN")).content, /ZAIN_ONLY_INITIAL_SKILL/);
   assert.doesNotMatch((await readProposalKnowledge("Shopify checkout", "ZAIN", undefined, "reply")).content, /ZAIN_ONLY_INITIAL_SKILL/);
   const old = await readWritingSettings(1); assert.equal(old.config.profiles.ZAIN.bio, "");
@@ -81,7 +82,9 @@ test("every proposal/revision uses dashboard instructions and stores immutable a
   assert.equal((await REVISE(req({ routine, jobFile, model: "chatgpt", instruction: "Make the opening more specific", baseHash: data.baseHash }))).status, 200);
   data = await (await VERSIONS(get(routine, jobFile))).json(); assert.equal(data.history.entries.length, 2); assert.equal(data.history.thread.messages.length, 4);
   const second = await (await VERSIONS(get(routine, jobFile, `&input=${data.history.entries[1].id}`))).json();
-  assert.match(second.input.prompt, /NEW_REVISION_RULE/); assert.equal(second.input.configRevision, 3); assert.ok((await logs())[1].args.includes("resume"));
+  assert.match(second.input.prompt, /NEW_REVISION_RULE/); assert.equal(second.input.configRevision, 3); assert.ok(!(await logs())[1].args.includes("resume"), "Changed writing settings start a clean context");
+  assert.equal(firstInput.input.context.mode, "fresh"); assert.equal(second.input.context.mode, "fresh");
+  assert.equal(second.input.writer, "chatgpt");
   assert.deepEqual((await (await VERSIONS(get(routine, jobFile, `&input=${firstId}`))).json()).input, firstInput.input);
   assert.equal((await VERSIONS(get(routine, "foreign.md", `&input=${firstId}`))).status, 404);
 }));
@@ -201,3 +204,23 @@ test("source parser preserves listing/question columns and missing descriptions 
   const intake = intakeFromFields(fields); assert.equal(intake.description, description); assert.equal(intake.screeningStatus, "provided"); assert.doesNotThrow(() => assertFullDescription(intake));
   assert.throws(() => assertFullDescription(intakeFromFields({ "Job Title": "Metadata only", "Job URL": "https://www.upwork.com/jobs/~1" })), /Full job description is missing/);
 });
+
+test("focused proposal migration archives the complete legacy instructions once without changing approved facts", async () => fixture(async () => {
+  const initial = await readWritingSettings(), old = structuredClone(initial.config);
+  delete old.proposalPolicy;
+  old.commonPrompt = "LEGACY_ALL_WORKFLOWS_PROMPT";
+  old.profiles.ZAIN.bio = "APPROVED_PERSONAL_FACT";
+  old.documents[0].content = "LEGACY_COMMAND_AND_RELATIVE_LINK_SENTINEL";
+  await writeStateFile("writing-settings.json", JSON.stringify({ config: old, revisions: [{ revision: 1, updatedAt: old.updatedAt }] }));
+  const updated = await readWritingSettings();
+  assert.equal(updated.config.proposalPolicy, "focused-v1");
+  assert.equal(updated.config.revision, 2);
+  assert.equal(updated.config.commonPrompt, focusedCommonPrompt);
+  assert.equal(updated.config.profiles.ZAIN.bio, "APPROVED_PERSONAL_FACT");
+  assert.equal(updated.config.documents[0].content, "LEGACY_COMMAND_AND_RELATIVE_LINK_SENTINEL");
+  assert.equal((await readWritingSettings(1)).config.commonPrompt, "LEGACY_ALL_WORKFLOWS_PROMPT");
+  const knowledge = await readProposalKnowledge("Full stack", "ZAIN");
+  assert.doesNotMatch(knowledge.content, /LEGACY_COMMAND|LEGACY_ALL_WORKFLOWS/);
+  assert.deepEqual(knowledge.writing?.skillIds, []);
+  assert.equal((await readWritingSettings()).config.revision, 2);
+}));

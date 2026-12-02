@@ -76,10 +76,11 @@ export async function POST(request: NextRequest) {
     assertFullDescription(context.intake);
     const projectSelection = validateProjectSelection(body.projectSelection ?? start.job.projectSelection);
     const knowledge = await readProposalKnowledge(`${context.content}\n\n## Additional Notes\n${body.instruction}`, start.summary.profile, projectSelection, "revision");
-    const previousSession = sessionForJob(start.history.session, context.content);
+    const compatible = sessionForJob(start.history.session, context.content, knowledge.evidence.fingerprint);
+    const previousSession = compatible?.model === body.model ? compatible : undefined;
     const reuseKnowledge = !!previousSession?.cliSessionId && previousSession.model === body.model && !!knowledge.evidence.fingerprint && previousSession.knowledgeFingerprint === knowledge.evidence.fingerprint;
     const prompt = proposalPrompt(start.summary.profile, context.content, knowledge, { instruction: body.instruction.trim(), current: start.result, reuseKnowledge });
-    const input = writingInput(start.summary.profile, "revision", prompt, knowledge);
+    const input = writingInput(start.summary.profile, "revision", prompt, knowledge, body.model, previousSession);
     const { output, session } = await writeWithCli({ model: body.model, title: start.job.title, prompt, signal: run.controller.signal, session: previousSession });
     session.knowledgeFingerprint = knowledge.evidence.fingerprint;
     bindJobSession(session, context.content);
@@ -91,6 +92,7 @@ export async function POST(request: NextRequest) {
       preserveCurrentVersion(history, current.result);
       const applied = draftFingerprint(current.result) === body.baseHash;
       const entry = addVersion(history, result, "revision", { instruction: body.instruction.trim(), applied, evidence: knowledge.evidence, input });
+      session.lastInputId = entry.id;
       const thread = ensureJobThread(history, brief.content, start.result);
       appendMessage(thread, { role: "user", stage: "revision", content: body.instruction.trim() });
       appendMessage(thread, { role: "assistant", stage: "revision", content: serializeProposalResult(result), versionId: entry.id, notes: applied ? undefined : "Suggested version only: concurrent human edits were preserved.", writing: publicInput(input) });

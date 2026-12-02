@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 import { ArrowUpRight, BookOpen, FolderKanban, Info, LoaderCircle, Search, TriangleAlert, X } from "lucide-react";
-import { rankProjects, type ProjectCatalogEntry, type ProjectSelection } from "@/lib/project-catalog";
+import { type ProjectCatalogEntry, type ProjectSelection } from "@/lib/project-catalog";
 import styles from "./project-picker.module.css";
 
 export type ProjectPickerProps = {
@@ -76,15 +76,14 @@ function CatalogProjectCard({ project, reasons, selected, disabled, onToggle }: 
   </article>;
 }
 
-export function ProjectPicker({ entries, selection, onChange, jobText, disabled = false, loading = false, error }: ProjectPickerProps) {
+export function ProjectPicker({ entries, selection, onChange, disabled = false, loading = false, error }: ProjectPickerProps) {
   const id = useId();
   const [query, setQuery] = useState("");
-  const manual = selection.mode === "manual";
+  const manual = true;
   const locked = disabled || loading;
   const selectedIds = Array.from(new Set(selection.projectIds));
   const selectedCount = selectedIds.length;
   const atLimit = selectedCount >= MAX_PROJECTS;
-  const suggestions = useMemo(() => jobText.trim() ? rankProjects(jobText, entries).filter(item => item.score > 0).slice(0, 2) : [], [jobText, entries]);
   const visibleEntries = useMemo(() => {
     const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return entries.filter(project => {
@@ -94,11 +93,6 @@ export function ProjectPicker({ entries, selection, onChange, jobText, disabled 
   }, [entries, query]);
   const availableIds = new Set(entries.map(project => project.projectId));
   const unavailableIds = selectedIds.filter(projectId => !availableIds.has(projectId));
-
-  function changeMode(mode: ProjectSelection["mode"]) {
-    if (locked || mode === selection.mode) return;
-    onChange({ mode, projectIds: mode === "manual" ? selectedIds : [] });
-  }
 
   function toggleProject(projectId: string) {
     if (locked || !manual) return;
@@ -117,20 +111,9 @@ export function ProjectPicker({ entries, selection, onChange, jobText, disabled 
   return <section className={styles.picker} aria-labelledby={`${id}-title`} aria-busy={loading}>
     <header className={styles.header}>
       <div className={styles.title}><FolderKanban size={16} aria-hidden="true" /><h4 id={`${id}-title`}>Project evidence</h4></div>
-      <span className={styles.count} data-limit={manual && atLimit || undefined}>{loading ? "Loading" : manual ? `${selectedCount}/3 selected` : `${suggestions.length}/2 suggested`}</span>
+      <span className={styles.count} data-limit={atLimit || undefined}>{loading ? "Loading" : `${selectedCount}/3 selected`}</span>
     </header>
-    <fieldset className={styles.modes} disabled={locked} aria-describedby={`${id}-info`}>
-      <legend className={styles.srOnly}>Project selection mode</legend>
-      <label className={styles.mode} data-active={!manual}>
-        <input type="radio" name={`${id}-mode`} value="automatic" checked={!manual} onChange={() => changeMode("automatic")} />
-        <span><strong>Automatic</strong><span>Suggested projects · default</span></span>
-      </label>
-      <label className={styles.mode} data-active={manual}>
-        <input type="radio" name={`${id}-mode`} value="manual" checked={manual} onChange={() => changeMode("manual")} />
-        <span><strong>Choose projects</strong><span>Select 1–3 projects</span></span>
-      </label>
-    </fieldset>
-    <p className={styles.info} id={`${id}-info`}><Info size={13} aria-hidden="true" /><span>Suggestions use deterministic catalog matching. The proposal model decides the narrative from the provided evidence.</span></p>
+    <p className={styles.info} id={`${id}-info`}><Info size={13} aria-hidden="true" /><span>Choose 1–3 relevant projects yourself. Previous suggestions were keyword matches, not verified relevance; automatic project selection is paused. Only the chosen projects’ compact summaries are sent.</span></p>
 
     {error && <div className={styles.error} role="alert"><TriangleAlert size={14} aria-hidden="true" /><div><strong>Project catalog issue</strong><p>{error}</p></div></div>}
     {loading ? <div className={styles.state} role="status"><LoaderCircle size={18} className={styles.spin} aria-hidden="true" /><span>Loading project catalog…</span></div>
@@ -150,8 +133,7 @@ export function ProjectPicker({ entries, selection, onChange, jobText, disabled 
               <ul className={styles.projects}>{visibleEntries.map(project => <li key={project.projectId}><CatalogProjectCard project={project} selected={selectedIds.includes(project.projectId)} disabled={disabled || (atLimit && !selectedIds.includes(project.projectId))} onToggle={() => toggleProject(project.projectId)} /></li>)}</ul>
             </fieldset> : <div className={styles.state}><Search size={18} aria-hidden="true" /><div><strong>No matching projects</strong><p>Try another name, category, vertical, or summary term.</p></div></div>}
           </div>
-        </div> : suggestions.length ? <ul className={styles.projects} aria-label="Suggested projects">{suggestions.map(({ project, reasons }) => <li key={project.projectId}><CatalogProjectCard project={project} reasons={reasons} /></li>)}</ul>
-          : <div className={styles.state}><BookOpen size={20} aria-hidden="true" /><div><strong>{jobText.trim() ? "No matching suggestions" : "A job brief helps find matches"}</strong><p>{jobText.trim() ? "No projects match this job’s terms. Choose projects manually to provide relevant evidence." : "Add job details for automatic suggestions, or choose projects manually."}</p></div></div>}
-    <p className={styles.permissionNote}>Verify sharing permission before including client work or links.</p>
+        </div> : null}
+    <p className={styles.permissionNote}>Review project summaries in <a href="/bd/upwork?view=writing">Writing settings</a>. Verify relevance and sharing permission before including client work or links.</p>
   </section>;
 }

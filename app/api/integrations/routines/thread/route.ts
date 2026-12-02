@@ -98,8 +98,10 @@ export async function POST(request: NextRequest) {
     assertFullDescription(context.intake);
     const knowledge = await readProposalKnowledge(`${context.content}\n\n## Additional Notes\n${body.instruction || ""}`, start.summary.profile, selection, body.stage);
     const prompt = clientMessagePrompt(start.summary.profile, context.content, start.result, knowledge, start.thread.messages, body.instruction || "", body.stage);
-    const input = writingInput(start.summary.profile, body.stage, prompt, knowledge);
-    const { output, session } = await writeWithCli({ model: body.model, title: start.job.title, prompt, signal: run.controller.signal, session: sessionForJob(start.history.session, context.content) });
+    const compatible = sessionForJob(start.history.session, context.content, knowledge.evidence.fingerprint);
+    const previousSession = compatible?.model === body.model ? compatible : undefined;
+    const input = writingInput(start.summary.profile, body.stage, prompt, knowledge, body.model, previousSession);
+    const { output, session } = await writeWithCli({ model: body.model, title: start.job.title, prompt, signal: run.controller.signal, session: previousSession });
     session.knowledgeFingerprint = knowledge.evidence.fingerprint;
     bindJobSession(session, context.content);
     const draft = parseMessageDraft(output);
@@ -107,6 +109,7 @@ export async function POST(request: NextRequest) {
       const latest = await current(routine, jobFile);
       const changed = draftFingerprint(start.result) !== draftFingerprint(latest.result);
       const message = appendMessage(latest.thread, { role: "assistant", stage: body.stage, ...draft, notes: [draft.notes, changed ? "The proposal changed while this message was being written. Review the draft against the current proposal." : ""].filter(Boolean).join("\n"), input, writing: publicInput(input) });
+      session.lastInputId = message.id;
       latest.thread.lastError = undefined; latest.history.session = session;
       await writeProposalHistory(routine, jobFile, latest.history);
       return NextResponse.json({ message: { ...message, input: undefined }, thread: publicThread(latest.thread), draftOnly: true }, { headers });

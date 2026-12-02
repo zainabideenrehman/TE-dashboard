@@ -4,9 +4,9 @@
 
 Open **Upwork BD → Apply Jobs**, select a job and find **Project evidence** in its job workspace (or open its Proposal pane).
 
-- **Automatic** ranks the approved catalog deterministically against that job and suggests up to two matching projects. The model writes from that evidence; no extra AI request is made to rank the list. If nothing matches, the existing repository portfolio remains the fallback.
+- **Manual selection only for new writing.** Former automatic suggestions used weighted catalog keyword overlap, not verified relevance. They are paused; the app does not silently choose projects or use bundled portfolio fallback.
 - **Choose projects** shows the full searchable catalog. Select one, two or three projects for that job/profile. Only those projects are supplied as proof; the model must not substitute unrelated portfolio projects. Bulk generation keeps separate choices for each job.
-- **Create proposal** stores the choices with that job's routine. **Proof behind this proposal** records the actual selected projects, source documents, demo links, excerpts and warnings used, not just the current picker setting.
+- **Create proposal** stores the choices with that job's routine. Only selected compact saved summaries are supplied. **Proof behind this proposal** records summary revision/status, original source metadata, public links and warnings; historical manifests remain unchanged.
 - On an existing draft, changing choices does not rewrite it. Save human edits, then use **Refine with AI** to create a revision with the new choices. Versions and the original evidence manifests remain in private proposal history. A failed revision preserves the existing draft.
 
 This remains a human-review workflow. It does not submit to Upwork, spend Connects, browse listings or fetch missing screening questions.
@@ -39,14 +39,16 @@ Reads have time, size and cache limits. Credential-like sections/assignments, pr
 
 ## What the writer receives
 
-The saved job brief and selected identity, the repository's approved writing commands/rules, the chosen project metadata, and relevant excerpts from its business/technical case studies form a bounded **80,000-character** knowledge pack. Exact-name matching may add an existing repository study; duplicate catalog names do not auto-merge with repository evidence. Other case studies, historical proposals, credentials and arbitrary repository files are not included as proof. The shared portfolio index remains a writing reference, not permission to use unselected projects.
+The complete canonical job description/questions come first, followed by one shared playbook, optional submitting-profile facts/guidance and the manually chosen proof cards (maximum 4,000 characters each). Imported command files, relative repository links, unselected projects and full provenance JSON are not pasted into the model input. Normal browsing makes no AI calls.
 
-At most 60,000 characters per Drive document are retained for retrieval. Relevant paragraphs are selected within a fair per-project budget and labeled as excerpts. The saved manifest records document names, source URLs, characters supplied, truncation and missing/stale/redaction warnings. Private Drive source links are not client-facing attachments. Confidential project names/client URLs are suppressed from client-facing proof, not asserted as publicly approved.
+Prepare/edit summaries in **Writing settings → Project summary library**. Source preparation reads at most two eligible documents per chosen project and creates a conservative deterministic extract, explicitly draft/unreviewed. It is not AI-written or a verification of implemented work. Review and edit confirmed scope, capabilities and limitations, then save as reviewed. Each saved card retains extraction/edit timestamps, catalog source date, source fingerprints and archived previous revisions. No original source file is edited. Missing cards can be prepared during explicit generation/preview, but existing cards are reused without rereading long documents. Refresh source material explicitly after document updates; changed catalog links/dates or failed reads mark stale cards. Drive modification timestamps are not currently supplied, so silent document edits cannot be detected until refresh.
+
+The private evidence manifest retains original document names/URLs, source characters read, truncation and warnings. These are audit metadata, not raw document text sent to the model. Full source documents remain available through the catalog. Private Drive links are not client-facing attachments. Confidential project identity and public URLs are withheld until suitable anonymous proof is approved.
 
 YouTube/demo URLs are supplied as documented references: **videos are not watched or transcribed**. A project with no readable study is labeled metadata-only; access errors never become fabricated case-study claims. Ordinary dashboard reads do not invoke AI. Model generation and revisions still use the official subscription CLI on the VPS/local machine; the existing Vercel MCP method is unchanged.
 
 ## Persistence and delivery
 
-Source mappings and normalized catalog metadata live in the private source registry. Drive text is cached in bounded server memory, not committed to Git. Chosen project IDs live with each job/profile's private routine metadata. Draft versions retain their evidence manifests and revision history in the existing private proposal storage. See [proposal workflow](PROPOSAL_WORKFLOW.md) and [deployment guide](DEPLOYMENT_WORKFLOW.md).
+Source mappings and normalized catalog metadata live in the private source registry. Raw Drive text is cached in bounded server memory, not committed. Compact summaries and earlier summary revisions persist under the existing private proposal mount with optimistic edit conflicts and source-failure fallback. Chosen project IDs live with each job/profile's routine; draft versions retain their original manifests and prompt snapshots. See [writing workspace](WRITING_WORKSPACE.md) and [deployment guide](DEPLOYMENT_WORKFLOW.md).
 
 Code changes follow the same feature-branch Git deployment. Source registration is an explicit runtime configuration action; updating code never overwrites an existing registry or another project's service.

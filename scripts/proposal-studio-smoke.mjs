@@ -26,10 +26,14 @@ async function call(route, body) {
 }
 const status = await call("/api/chat/status");
 assert.ok(status.statuses.some(item => item.model === "chatgpt" && item.loggedIn), "Codex must be logged in before this check.");
+const catalog = await call("/api/project-catalog");
+const proof = catalog.projects.find(project => /^funnelstudio$/i.test(project.name));
+assert.ok(proof, "Choose the documented FunnelStudio catalog project explicitly for this verification.");
+const projectSelection = { mode: "manual", projectIds: [proof.projectId] };
 let recordId = `verification:${randomUUID()}`;
 const existing = process.argv[3];
 if (existing && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,239}$/.test(existing)) throw Error("Invalid verification routine name.");
-const prepared = existing ? { folder: existing } : await call("/api/integrations/routines", { profile: "ZAIN", records: [{ recordId, kind: "relevant-jobs", source: { spreadsheetId: "synthetic-verification-only", tab: "No source Sheet", row: 1 }, issues: ["Synthetic verification job, not a real Upwork listing."], fields: {
+const prepared = existing ? { folder: existing } : await call("/api/integrations/routines", { profile: "ZAIN", projectSelections: { [recordId]: projectSelection }, records: [{ recordId, kind: "relevant-jobs", source: { spreadsheetId: "synthetic-verification-only", tab: "No source Sheet", row: 1 }, issues: ["Synthetic verification job, not a real Upwork listing."], fields: {
   "Job ID": recordId, "Job Title": "[Verification only] Funnel checkout reliability", "Job Type": "Fixed", "Budget Max": "1500", "Budget Currency": "USD", "Primary Vertical": "Funnel commerce", "Matched Projects": "FunnelStudio", "Required Skills": "Stripe Connect, PayPal, Shopify, one-click upsells",
   "Job Description": "SYNTHETIC VERIFICATION, NOT A REAL CLIENT. We have a funnel builder with Stripe Connect and PayPal checkout. We need to prevent duplicate orders when payment webhooks retry and support one-click upsells. Explain a focused first step and one relevant Tech Emulsion project, with its documented public URL. No invented client research, personal credentials or commercial guarantees.",
   "Screening Questions": "How would you prevent duplicate orders when Stripe webhooks retry?",
@@ -40,7 +44,7 @@ let job = listing.summary.jobs[0];
 assert.equal(listing.summary.profile, "ZAIN"); assert.match(job.title, /^\[Verification only\]/); assert.equal(job.record.source.spreadsheetId, "synthetic-verification-only");
 recordId = job.recordId;
 if (!job.hasResult) {
-  const run = await call("/api/integrations/routines/run", { routine: prepared.folder, model: "chatgpt" });
+  const run = await call("/api/integrations/routines/run", { routine: prepared.folder, jobFile: job.jobFile, projectSelection, model: "chatgpt" });
   listing = await call(`/api/integrations/routines?routine=${encodeURIComponent(prepared.folder)}`); job = listing.summary.jobs[0];
   if (run.count !== 1) throw Error(`Verification draft failed: ${job.error || run.status}. Routine ${prepared.folder} remains labeled for diagnosis.`);
 }
@@ -52,7 +56,7 @@ assert.match(snapshot.result.proposal, /FunnelStudio/i);
 assert.match(snapshot.result.proposal, /https:\/\/funnelstudio\.ai/i);
 assert.match(snapshot.result.screeningAnswers, /duplicate|idempot|webhook/i);
 console.log(JSON.stringify({ stage: "drafted", versions: snapshot.history.entries.length, words: snapshot.result.proposal.trim().split(/\s+/).length, selected: snapshot.history.evidence.studies.map(study => study.project) }));
-const revised = await call("/api/integrations/routines/revisions", { routine: prepared.folder, jobFile: job.jobFile, model: "chatgpt", baseHash: snapshot.baseHash, instruction: "Make the cover letter under 120 words. Keep the concrete first step, explicitly name Tech Emulsion's FunnelStudio project and retain its documented https://funnelstudio.ai link. Keep the supplied screening question and answer separate. Do not add a personal rating, timeline, budget commitment or new facts." });
+const revised = await call("/api/integrations/routines/revisions", { routine: prepared.folder, jobFile: job.jobFile, model: "chatgpt", projectSelection, baseHash: snapshot.baseHash, instruction: "Make the cover letter under 120 words. Keep the concrete first step, explicitly name Tech Emulsion's FunnelStudio project and retain its documented https://funnelstudio.ai link. Keep the supplied screening question and answer separate. Do not add a personal rating, timeline, budget commitment or new facts." });
 assert.equal(revised.applied, true);
 snapshot = await call(`/api/integrations/routines/revisions?${query}`);
 assert.equal(snapshot.history.entries.length, 2);

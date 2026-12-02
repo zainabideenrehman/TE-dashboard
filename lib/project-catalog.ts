@@ -76,11 +76,13 @@ export function rankProjects(jobText: string, entries: ProjectCatalogEntry[]) {
 }
 
 export function validateProjectSelection(value: unknown): ProjectSelection {
-  if (value === undefined) return { mode: "automatic", projectIds: [] };
+  if (value === undefined) return { mode: "manual", projectIds: [] };
   if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Invalid project selection.");
   const selection = value as ProjectSelection;
   if (!["automatic", "manual"].includes(selection.mode) || !Array.isArray(selection.projectIds) || selection.projectIds.some(id => typeof id !== "string" || id.length > 2000 || !id.startsWith("catalog:")) || new Set(selection.projectIds).size !== selection.projectIds.length) throw Error("Invalid project selection.");
-  if (selection.mode === "manual" && (selection.projectIds.length < 1 || selection.projectIds.length > 3)) throw Error("Choose between one and three projects.");
+  // Empty is a saved setup, not consent to invent or automatically pick proof.
+  // Generation validates that a configured catalog has explicit project picks.
+  if (selection.mode === "manual" && selection.projectIds.length > 3) throw Error("Choose between one and three projects.");
   if (selection.mode === "automatic" && selection.projectIds.length) throw Error("Automatic selection cannot contain manual project IDs.");
   return { mode: selection.mode, projectIds: [...selection.projectIds] };
 }
