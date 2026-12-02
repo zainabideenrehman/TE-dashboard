@@ -21,7 +21,7 @@ export function keywordIds(record:UpworkKnowledgeRecord) {
   return [...new Set([record.fields["Primary Keyword ID"],...(record.fields["Matched Keyword IDs"]||"").split(/[;,\n]/)].map(v=>v?.trim()).filter((v):v is string=>!!v))];
 }
 export function parseKnowledge(grid:Grid,kind:KnowledgeKind,spreadsheetId:string,tab:string):Parsed {
-  const optional=kind==="keywords"?[]:["Block Date","Block Shift","Soft Hold","Last Updated At","Record Origin","Sync Status","Additional Notes","Budget Min","Budget Max","Budget Currency","Client Total Spent"];
+  const optional=kind==="keywords"?[]:["Block Date","Block Shift","Soft Hold","Last Updated At","Record Origin","Sync Status","Additional Notes","Budget Min","Budget Max","Budget Currency","Client Total Spent","Job Description","Description","Screening Questions"];
   const allowed=kind==="keywords"?keywordFields:[...relevantFields,...optional];
   const id=kind==="keywords"?"Keyword ID":"Job ID", title=kind==="keywords"?"Search Keyword":"Job Title";
   const headers=grid.flatMap((r,i)=>[id,title,kind==="keywords"?"Enabled":"Decision Status"].every(h=>r.some(c=>c.trim()===h))?[i]:[]);

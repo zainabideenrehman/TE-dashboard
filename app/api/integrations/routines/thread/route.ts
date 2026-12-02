@@ -7,8 +7,10 @@ import { loadRoutine, ProposalWorkflowError, requireRoutineJob, updateRoutineJob
 import { safeProposalSegment } from "@/lib/proposal-storage";
 import { appendMessage, ensureJobThread, messageHash, parseMessageDraft, publicInput, publicThread } from "@/lib/proposal-thread";
 import { parseProposalResult } from "@/lib/proposal-workflow";
-import { clientMessagePrompt, readProposalKnowledge, writeWithCli, writingInput, writerError } from "@/lib/proposal-writer";
+import { bindJobSession, sessionForJob, clientMessagePrompt, readProposalKnowledge, writeWithCli, writingInput, writerError } from "@/lib/proposal-writer";
 import { validateProjectSelection } from "@/lib/project-catalog";
+import { jobContext } from "@/lib/proposal-intake-store";
+import { assertFullDescription } from "@/lib/proposal-intake";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -92,11 +94,14 @@ export async function POST(request: NextRequest) {
       return data;
     });
     const selection = validateProjectSelection(body.projectSelection ?? start.job.projectSelection);
-    const knowledge = await readProposalKnowledge(`${start.brief}\n\n## Additional Notes\n${body.instruction || ""}`, start.summary.profile, selection, body.stage);
-    const prompt = clientMessagePrompt(start.summary.profile, start.brief, start.result, knowledge, start.thread.messages, body.instruction || "", body.stage);
+    const context = await jobContext(start.brief, start.job.recordId, start.summary.profile, start.job.record?.fields);
+    assertFullDescription(context.intake);
+    const knowledge = await readProposalKnowledge(`${context.content}\n\n## Additional Notes\n${body.instruction || ""}`, start.summary.profile, selection, body.stage);
+    const prompt = clientMessagePrompt(start.summary.profile, context.content, start.result, knowledge, start.thread.messages, body.instruction || "", body.stage);
     const input = writingInput(start.summary.profile, body.stage, prompt, knowledge);
-    const { output, session } = await writeWithCli({ model: body.model, title: start.job.title, prompt, signal: run.controller.signal, session: start.history.session });
+    const { output, session } = await writeWithCli({ model: body.model, title: start.job.title, prompt, signal: run.controller.signal, session: sessionForJob(start.history.session, context.content) });
     session.knowledgeFingerprint = knowledge.evidence.fingerprint;
+    bindJobSession(session, context.content);
     const draft = parseMessageDraft(output);
     return await withRoutineLock(routine, async () => {
       const latest = await current(routine, jobFile);

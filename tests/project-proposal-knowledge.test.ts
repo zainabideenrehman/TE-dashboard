@@ -25,12 +25,14 @@ test("up to three project choices fit a bounded prompt; stale/missing evidence i
   assert.ok(pack.evidence.studies.every(study => study.documents?.[0].truncated));
 });
 
-test("confidential repository metadata suppresses catalog URLs and permits no fabricated document claims", async () => {
+test("external confidentiality labels suppress URLs while bundled project content is never supplied", async () => {
   const entry = project("Private App");
-  const pack = await buildCatalogKnowledge("Stripe", "ZAIN", [{ file: "_reference/portfolio/case-study-private.md", content: "# Private App\n**Client:** confidential\nDocumented capability only." }], { mode: "manual", projectIds: [entry.projectId] }, { catalog: async () => ({ projects: [entry], warnings: [] }), readCases: async () => ({ documents: [], warnings: ["Drive permission denied"] }) });
+  entry.summary = "Confidential client project";
+  const pack = await buildCatalogKnowledge("Stripe", "ZAIN", [{ file: "_reference/portfolio/case-study-private.md", content: "# Private App\nBUNDLED_PROOF_MUST_NOT_ENTER_PROMPT" }], { mode: "manual", projectIds: [entry.projectId] }, { catalog: async () => ({ projects: [entry], warnings: [] }), readCases: async () => ({ documents: [], warnings: ["Drive permission denied"] }) });
   assert.equal(pack.evidence.studies[0].confidential, true); assert.deepEqual(pack.evidence.studies[0].links, []);
   assert.match(pack.evidence.warnings.join(" "), /Drive permission denied/);
   assert.ok(!pack.content.includes("https://private app"));
+  assert.doesNotMatch(pack.content, /BUNDLED_PROOF_MUST_NOT_ENTER_PROMPT/);
 });
 
 test("excerpt retrieval includes relevant late paragraphs and marks excerpts explicitly", () => {

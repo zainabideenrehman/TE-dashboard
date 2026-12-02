@@ -1,5 +1,7 @@
 # Dashboard-managed writing workspace
 
+**Current input corrections:** see [full-page intake, external-only evidence and review flow](PROPOSAL_INPUT_AUDIT.md). Bundled portfolio studies/index are retired. New untouched defaults use 350 / 250-word ceilings, and actual listing text is required before CLI generation. The printable [flow guide](docs/proposal-writing-flow.html) shows the complete path.
+
 ## Where to review
 
 Open **Upwork BD → Writing settings**. This controls the private CLI writer on the VPS and on local development machines. The existing Vercel MCP workflow is retained unchanged; this milestone does not automatically inject these settings into a separate ChatGPT conversation through MCP.

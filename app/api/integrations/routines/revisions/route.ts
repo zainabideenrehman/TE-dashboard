@@ -6,10 +6,12 @@ import { proposalChecks } from "@/lib/proposal-quality";
 import { loadRoutine, ProposalWorkflowError, requireRoutineJob, updateRoutineJob, withRoutineLock } from "@/lib/proposal-routine";
 import { safeProposalSegment, writeRoutineFiles } from "@/lib/proposal-storage";
 import { parseProposalResult, serializeProposalResult } from "@/lib/proposal-workflow";
-import { proposalPrompt, readProposalKnowledge, writeWithCli, writingInput, writerError } from "@/lib/proposal-writer";
+import { bindJobSession, sessionForJob, proposalPrompt, readProposalKnowledge, writeWithCli, writingInput, writerError } from "@/lib/proposal-writer";
 import { authRequired, validOrigin } from "@/lib/auth";
 import { validateProjectSelection } from "@/lib/project-catalog";
 import { appendMessage, ensureJobThread, publicInput, publicThread } from "@/lib/proposal-thread";
+import { jobContext } from "@/lib/proposal-intake-store";
+import { assertFullDescription } from "@/lib/proposal-intake";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -70,13 +72,17 @@ export async function POST(request: NextRequest) {
       return { ...current, history };
     });
     const brief = start.files.find(file => file.file === jobFile)!;
+    const context = await jobContext(brief.content, start.job.recordId, start.summary.profile, start.job.record?.fields);
+    assertFullDescription(context.intake);
     const projectSelection = validateProjectSelection(body.projectSelection ?? start.job.projectSelection);
-    const knowledge = await readProposalKnowledge(`${brief.content}\n\n## Additional Notes\n${body.instruction}`, start.summary.profile, projectSelection, "revision");
-    const reuseKnowledge = !!start.history.session?.cliSessionId && start.history.session.model === body.model && !!knowledge.evidence.fingerprint && start.history.session.knowledgeFingerprint === knowledge.evidence.fingerprint;
-    const prompt = proposalPrompt(start.summary.profile, brief.content, knowledge, { instruction: body.instruction.trim(), current: start.result, reuseKnowledge });
+    const knowledge = await readProposalKnowledge(`${context.content}\n\n## Additional Notes\n${body.instruction}`, start.summary.profile, projectSelection, "revision");
+    const previousSession = sessionForJob(start.history.session, context.content);
+    const reuseKnowledge = !!previousSession?.cliSessionId && previousSession.model === body.model && !!knowledge.evidence.fingerprint && previousSession.knowledgeFingerprint === knowledge.evidence.fingerprint;
+    const prompt = proposalPrompt(start.summary.profile, context.content, knowledge, { instruction: body.instruction.trim(), current: start.result, reuseKnowledge });
     const input = writingInput(start.summary.profile, "revision", prompt, knowledge);
-    const { output, session } = await writeWithCli({ model: body.model, title: start.job.title, prompt, signal: run.controller.signal, session: start.history.session });
+    const { output, session } = await writeWithCli({ model: body.model, title: start.job.title, prompt, signal: run.controller.signal, session: previousSession });
     session.knowledgeFingerprint = knowledge.evidence.fingerprint;
+    bindJobSession(session, context.content);
     const result = parseProposalResult(output);
     if (!result.proposal.trim() && !result.researchNotes.trim()) throw Error("The writer returned no proposal or review notes. The previous draft has been kept.");
     return await withRoutineLock(routine, async () => {

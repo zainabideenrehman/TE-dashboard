@@ -27,7 +27,7 @@ async function fixture(action: (f: { routine: string; jobFile: string; root: str
   const cli = async (code: string) => { await writeFile(process.env.CODEX_BIN!, `#!/usr/bin/env node\n${code}`); await chmod(process.env.CODEX_BIN!, 0o700); };
   try {
     await cli(success("Original synthetic proposal"));
-    const created = await CREATE(req({ profile: "ZAIN", records: [{ recordId: "synthetic-revision", kind: "relevant-jobs", source: { spreadsheetId: "synthetic", tab: "Relevant Jobs", row: 2 }, fields: { "Job ID": "123456789", "Job Title": "Synthetic Shopify checkout", "Required Skills": "Shopify checkout", "Job Type": "Fixed", "Budget Max": "500" }, issues: [] }] }));
+    const created = await CREATE(req({ profile: "ZAIN", records: [{ recordId: "synthetic-revision", kind: "relevant-jobs", source: { spreadsheetId: "synthetic", tab: "Relevant Jobs", row: 2 }, fields: { "Job ID": "123456789", "Job Title": "Synthetic Shopify checkout", "Required Skills": "Shopify checkout", "Job Type": "Fixed", "Budget Max": "500", "Job Description": "Fix Shopify checkout retries and duplicate orders with idempotent Stripe webhook processing and focused tests." }, issues: [] }] }));
     const { folder: routine } = await created.json();
     const jobFile = (await loadRoutine(routine)).summary.jobs[0].jobFile;
     assert.equal((await (await RUN(req({ routine, model: "chatgpt" }))).json()).count, 1);
@@ -45,7 +45,7 @@ async function state(routine: string, jobFile: string) {
 test("generation and multiple revisions retain job evidence, exact CLI session, and all draft versions", async () => fixture(async ({ routine, jobFile, cli, current, revise }) => {
   let snapshot = await current();
   assert.equal(snapshot.history.entries.length, 1); assert.equal(snapshot.history.entries[0].kind, "generated");
-  assert.equal(snapshot.history.evidence.wordLimit, 100);
+  assert.equal(snapshot.history.evidence.wordLimit, 250);
   assert.equal(snapshot.history.session, undefined, "Internal CLI session metadata is not sent to the browser");
   await cli(`if(!process.argv.includes('resume')||!process.argv.includes('saved-synthetic-thread'))process.exit(7);${success("Second synthetic proposal")}`);
   assert.equal((await revise()).status, 200);
@@ -108,6 +108,7 @@ test("retrieval reads only approved files, records short-budget rules, and can r
   // Once seeded, writing inputs are dashboard state; repo edits no longer
   // silently change the prompt used by a subsequent generation.
   const settings = await readWritingSettings();
+  settings.config.profiles.ZAIN.smallBudgetWordLimit = 100;
   settings.config.documents.push(
     { id: "checkout", name: "Checkout proof", sourcePath: "_reference/portfolio/case-study-checkout-plus.md", content: "# Checkout Plus\n**URL:** checkout.test\nShopify checkout protection", enabled: true, profiles: ["ZAIN", "HASSAN"], stages: ["proposal", "revision", "reply", "followup"] },
     { id: "rules", name: "Writing rules", sourcePath: "AGENTS.md", content: "Never invent proof.", enabled: true, profiles: ["ZAIN", "HASSAN"], stages: ["proposal", "revision", "reply", "followup"] },
@@ -115,7 +116,7 @@ test("retrieval reads only approved files, records short-budget rules, and can r
   await saveWritingSettings(settings.config, settings.config.revision);
   const brief = "# Shopify checkout\n\n## Required Skills\nShopify\n\n## Job Type\nFixed\n\n## Budget Max\n500";
   const pack = await readProposalKnowledge(brief, "ZAIN");
-  assert.equal(pack.evidence.catalogCount, 1); assert.equal(pack.evidence.wordLimit, 100);
+  assert.equal(pack.evidence.catalogCount, 0, "Bundled case studies are no longer fallback project evidence"); assert.equal(pack.evidence.wordLimit, 100);
   assert.ok(pack.evidence.fingerprint); assert.doesNotMatch(pack.content, /MUST NOT ENTER PROMPT/);
   const current = { proposal: "Previous draft", screeningAnswers: "", researchNotes: "" };
   const full = proposalPrompt("ZAIN", brief, pack, { instruction: "Revise", current });

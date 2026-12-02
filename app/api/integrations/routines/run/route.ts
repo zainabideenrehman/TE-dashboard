@@ -4,11 +4,13 @@ import { safeProposalSegment, writeRoutineFiles } from "@/lib/proposal-storage";
 import { loadRoutine, ProposalWorkflowError, requireRoutineJob, updateRoutineJob, withRoutineLock } from "@/lib/proposal-routine";
 import { parseProposalResult } from "@/lib/proposal-workflow";
 import { activeProposalRun, beginProposalRun, finishProposalRun } from "@/lib/proposal-execution";
-import { proposalPrompt, readProposalKnowledge, writeWithCli, writingInput, writerError as errorText } from "@/lib/proposal-writer";
+import { bindJobSession, proposalPrompt, readProposalKnowledge, writeWithCli, writingInput, writerError as errorText } from "@/lib/proposal-writer";
 import { addVersion, readProposalHistory, writeProposalHistory } from "@/lib/proposal-history";
 import { validateProjectSelection } from "@/lib/project-catalog";
 import { appendMessage, ensureJobThread, publicInput } from "@/lib/proposal-thread";
 import { serializeProposalResult } from "@/lib/proposal-workflow";
+import { jobContext } from "@/lib/proposal-intake-store";
+import { assertFullDescription } from "@/lib/proposal-intake";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -64,11 +66,14 @@ export async function POST(request: NextRequest) {
         if (!brief) continue;
         if (controller.signal.aborted) throw Error("Proposal run cancelled.");
         await ensureChatDirectory();
-        const knowledge = await readProposalKnowledge(brief.content, summary.profile, job.projectSelection);
-        const prompt = proposalPrompt(summary.profile, brief.content, knowledge);
+        const context = await jobContext(brief.content, job.recordId, summary.profile, job.record?.fields);
+        assertFullDescription(context.intake);
+        const knowledge = await readProposalKnowledge(context.content, summary.profile, job.projectSelection);
+        const prompt = proposalPrompt(summary.profile, context.content, knowledge);
         const input = writingInput(summary.profile, "proposal", prompt, knowledge);
         const { output, session } = await writeWithCli({ model, title: job.title, prompt, signal: controller.signal });
         session.knowledgeFingerprint = knowledge.evidence.fingerprint;
+        bindJobSession(session, context.content);
         const sections = parseProposalResult(output);
         if (!sections.proposal.trim() && !sections.researchNotes.trim()) throw Error("The writer returned neither a cover letter nor review notes. Review the job requirements and evidence before retrying.");
         await withRoutineLock(routine, async () => {
@@ -79,7 +84,7 @@ export async function POST(request: NextRequest) {
           const history = await readProposalHistory(routine, job.jobFile);
           history.evidence = knowledge.evidence; history.session = session;
           const version = addVersion(history, sections, "generated", { evidence: knowledge.evidence, input });
-          appendMessage(ensureJobThread(history, brief.content), { role: "assistant", stage: "proposal", content: serializeProposalResult(sections), versionId: version.id, writing: publicInput(input) });
+          appendMessage(ensureJobThread(history, context.content), { role: "assistant", stage: "proposal", content: serializeProposalResult(sections), versionId: version.id, writing: publicInput(input) });
           await writeProposalHistory(routine, job.jobFile, history);
           await writeRoutineFiles(routine, [{ name: current.resultFile, content: output }]);
           await updateRoutineJob(routine, latest.files, job.jobFile, { status: "draft", hasResult: true, error: undefined, retryable: false, completedAt: new Date().toISOString(), updatedAt: new Date().toISOString() });

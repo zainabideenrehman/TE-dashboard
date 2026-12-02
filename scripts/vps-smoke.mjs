@@ -27,12 +27,15 @@ try {
   await check("/api/project-catalog", 401);
   await check("/api/integrations/writing", 401);
   await check("/api/integrations/routines/thread", 401);
+  await check("/api/integrations/proposal-context", 401);
   await check("/api/mcp", 401, false, "POST");
   const routines = await (await check("/api/integrations/routines", 200, true)).json();
   const cli = await (await check("/api/chat/status", 200, true)).json();
   await check("/api/chat/conversations", 200, true);
   const writing = await (await check("/api/integrations/writing", 200, true)).json();
   if (writing.config?.schemaVersion !== 1 || !Array.isArray(writing.config.documents) || !writing.config.profiles?.ZAIN || !writing.config.profiles?.HASSAN) throw Error("Writing configuration did not load correctly.");
+  if (writing.config.materialPolicy !== "external-catalog" || writing.config.documents.some(doc => doc.sourcePath?.startsWith("_reference/portfolio/"))) throw Error("Retired portfolio material remains active in writing settings.");
+  await check("/api/integrations/proposal-context?recordId=synthetic-read-only-smoke&profile=ZAIN", 200, true);
   const savedRoutine = (routines.summaries || []).find(summary => summary.jobs.some(job => job.hasResult));
   if (savedRoutine) {
     const savedJob = savedRoutine.jobs.find(job => job.hasResult);

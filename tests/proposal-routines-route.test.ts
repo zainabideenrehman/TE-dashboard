@@ -11,7 +11,7 @@ const job: UpworkKnowledgeRecord = {
   recordId: "route-job-1",
   kind: "relevant-jobs",
   source: { spreadsheetId: "sheet", tab: "Relevant Jobs", row: 7 },
-  fields: { "Job ID": "upwork-1", "Job Title": "Route test proposal", "Job URL": "https://www.upwork.com/jobs/~upwork-1" },
+  fields: { "Job ID": "upwork-1", "Job Title": "Route test proposal", "Job URL": "https://www.upwork.com/jobs/~upwork-1", "Job Description": "Implement a synthetic admin form with server validation and regression tests without changing unrelated workflows." },
   issues: [],
 };
 

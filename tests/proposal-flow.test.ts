@@ -13,7 +13,7 @@ import { parseProposalResult } from "../lib/proposal-workflow";
 import type { UpworkKnowledgeRecord } from "../lib/domain";
 import { POST as MCP } from "../app/api/mcp/route";
 
-const job = (id: string, title: string): UpworkKnowledgeRecord => ({ recordId: id, kind: "relevant-jobs", source: { spreadsheetId: "synthetic", tab: "Relevant Jobs", row: 2 }, fields: { "Job ID": id, "Job Title": title, "Job URL": `https://www.upwork.com/jobs/~${id}`, "Required Skills": "React" }, issues: [] });
+const job = (id: string, title: string): UpworkKnowledgeRecord => ({ recordId: id, kind: "relevant-jobs", source: { spreadsheetId: "synthetic", tab: "Relevant Jobs", row: 2 }, fields: { "Job ID": id, "Job Title": title, "Job URL": `https://www.upwork.com/jobs/~${id}`, "Required Skills": "React", "Job Description": "Synthetic client requests a React admin workflow with accessible form validation and focused regression tests. Preserve existing functionality." }, issues: [] });
 const request = (body?: unknown, method = "POST") => new NextRequest("http://127.0.0.1/api/integrations/routines", body === undefined ? undefined : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const create = async (records: UpworkKnowledgeRecord[], profile = "ZAIN") => {
   const response = await POST(request({ records, profile }));

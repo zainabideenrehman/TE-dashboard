@@ -11,6 +11,7 @@ import styles from "./apply-jobs.module.css";
 import { ProposalStudio } from "./proposal-studio";
 import { ProjectPicker } from "./project-picker";
 import { validateProjectSelection, type ProjectSelection } from "@/lib/project-catalog";
+import { ProposalInput } from "./proposal-input";
 
 type Bucket = "opportunities" | "progress" | "drafts" | "applied";
 type Pane = "brief" | "proposal" | "answers" | "notes";
@@ -76,6 +77,8 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
   const [activeRoutine, setActiveRoutine] = useState<string>();
   const [stopping, setStopping] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [inputDirty, setInputDirty] = useState(false);
+  const unsaved = dirty || inputDirty;
   const [mobileDetail, setMobileDetail] = useState(false);
   const [editorVersion, setEditorVersion] = useState(0);
   const [projectSelections, setProjectSelections] = useState<Record<string, ProjectSelection>>({});
@@ -97,9 +100,9 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
   }, []);
 
   useEffect(() => {
-    onUnsavedChange?.(dirty);
+    onUnsavedChange?.(unsaved);
     return () => onUnsavedChange?.(false);
-  }, [dirty, onUnsavedChange]);
+  }, [unsaved, onUnsavedChange]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -116,9 +119,9 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
   }, [refresh]);
 
   useEffect(() => {
-    const leave = (event: BeforeUnloadEvent) => { if (dirty) { event.preventDefault(); event.returnValue = ""; } };
+    const leave = (event: BeforeUnloadEvent) => { if (unsaved) { event.preventDefault(); event.returnValue = ""; } };
     const navigate = (event: MouseEvent) => {
-      if (!dirty || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!unsaved || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const anchor = (event.target as Element)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download") || new URL(anchor.href).origin !== window.location.origin) return;
       if (!window.confirm("This proposal has unsaved changes. Discard them and leave this page?")) { event.preventDefault(); event.stopPropagation(); }
@@ -126,7 +129,7 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
     window.addEventListener("beforeunload", leave);
     document.addEventListener("click", navigate, true);
     return () => { window.removeEventListener("beforeunload", leave); document.removeEventListener("click", navigate, true); };
-  }, [dirty]);
+  }, [unsaved]);
 
   const records = useMemo(() => sources.flatMap(source => source.data?.upworkKnowledge || []).filter(record => record.kind === "relevant-jobs"), [sources]);
   const appliedKeys = useMemo(() => new Set(sources.flatMap(source => source.data?.upwork || []).map(proposal => upworkJobKey(proposal.jobUrl)).filter((key): key is string => Boolean(key))), [sources]);
@@ -163,7 +166,7 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
     if (entry.draft) setBucket(entry.draft.hasResult ? "drafts" : "progress");
   }, [entries, loaded, selected]);
 
-  function allowSwitch() { return !dirty || window.confirm("This proposal has unsaved changes. Discard them and switch jobs?"); }
+  function allowSwitch() { return !unsaved || window.confirm("This job has unsaved proposal, conversation or full-listing changes. Discard them and switch jobs?"); }
   function selectJob(entry: Entry, nextPane: Pane = "brief") {
     if (active?.record.recordId !== entry.record.recordId && !allowSwitch()) return false;
     if (active?.record.recordId !== entry.record.recordId) setDirty(false);
@@ -178,13 +181,14 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
   }
   function changeBucket(next: Bucket) {
     if (bucket === next || !allowSwitch()) return;
-    if (dirty) setEditorVersion(value => value + 1);
+    if (unsaved) setEditorVersion(value => value + 1);
     setBucket(next); setSelected(undefined); setPane("brief"); setDirty(false); setChecked([]); setLimit(25); setMobileDetail(false);
     updateLocation(profile);
   }
   async function generate(targets: Entry[], existing?: JobDraft) {
     if (!targets.length || runLock.current || !loaded || localExecution === undefined) return;
     if (targets.length > 25) { setActionError("Select up to 25 jobs per batch."); return; }
+    if (inputDirty) { setActionError("Save the full listing before creating a proposal."); setPane("brief"); return; }
     try { for (const entry of targets) validateProjectSelection(choiceFor(entry)); }
     catch (error) { setActionError(error instanceof Error ? error.message : "Choose one to three projects, or use automatic matching."); return; }
     if (!selectJob(targets[0], "proposal")) return;
@@ -194,6 +198,11 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
     let writerCompleted = false;
     const refreshSafely = () => refresh().catch(error => setQueueError(error instanceof Error ? error.message : "Could not refresh proposal status."));
     try {
+      if (localExecution) {
+        const readiness = await Promise.all(targets.map(async entry => ({ entry, result: await requestJson("/api/integrations/proposal-context", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "check", profile, record: entry.record }) }) })));
+        const missing = readiness.filter(item => !item.result.ready);
+        if (missing.length) { selectJob(missing[0].entry, "brief"); throw Error(`${missing.length} selected job(s) need the full description. Paste it in Full listing & AI input and Save. No AI call or queue was started.`); }
+      }
       const result = existing ? { folder: existing.routine, count: 1 } : await requestJson("/api/integrations/routines", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile, records: targets.map(entry => entry.record), projectSelections: Object.fromEntries(targets.map(entry => [entry.record.recordId, choiceFor(entry)])) }) });
       preparedRoutine = result.folder;
       setChecked([]);
@@ -279,9 +288,10 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
               <JobFacts record={active.record} title="Relevant proof" fields={["Matched Projects", "Portfolio / Demo Links", "Proof Availability", "Preferred Submission Profile"]} />
               <details className={styles.allFields}><summary>All source details</summary><dl className={styles.facts}>{Object.entries(active.record.fields).filter(([, value]) => value.trim()).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl></details>
             </div>
-            <ProjectPicker entries={catalogEntries} selection={choiceFor(active)} onChange={selection => setProjectSelections(current => ({ ...current, [`${profile}/${active.record.recordId}`]: selection }))} jobText={["Job Title", "Job Description", "Description", "Required Skills", "Primary Vertical", "Matched Projects", "Decision Notes"].map(key => active.record.fields[key] || "").join("\n")} disabled={batch || active.draft?.execution?.routineActive} error={catalogError || (!catalogSources.length ? "No project catalog is connected yet. Add one in Data Sources; existing repository evidence remains available in automatic mode." : undefined)} />
+            <ProposalInput key={`input/${profile}/${active.record.recordId}/${editorVersion}`} record={active.record} profile={profile} selection={choiceFor(active)} disabled={batch || active.draft?.execution?.routineActive} onDirty={setInputDirty} />
+            <ProjectPicker entries={catalogEntries} selection={choiceFor(active)} onChange={selection => setProjectSelections(current => ({ ...current, [`${profile}/${active.record.recordId}`]: selection }))} jobText={["Job Title", "Job Description", "Description", "Required Skills", "Primary Vertical", "Matched Projects", "Decision Notes"].map(key => active.record.fields[key] || "").join("\n")} disabled={batch || active.draft?.execution?.routineActive} error={catalogError || (!catalogSources.length ? "No external project catalog is connected. Add it in Data Sources; bundled case studies are no longer used." : undefined)} />
             {active.draft?.hasResult && <p className={styles.workspaceFootnote}>Changed project choices apply to your next AI revision; they do not change the current saved draft.</p>}
-            {active.draft?.hasResult ? <DraftEditor key={`${profile}/${active.draft.routine}/${active.draft.jobFile}/${editorVersion}`} link={active.draft} pane={pane} projectSelection={choiceFor(active)} onDirty={setDirty} onSaved={refresh} onNotice={setNotice} /> : pane !== "brief" && <div className={styles.draftEmpty}>
+            {active.draft?.hasResult ? <DraftEditor key={`${profile}/${active.draft.routine}/${active.draft.jobFile}/${editorVersion}`} link={active.draft} pane={pane} projectSelection={choiceFor(active)} inputDirty={inputDirty} onDirty={setDirty} onSaved={refresh} onNotice={setNotice} /> : pane !== "brief" && <div className={styles.draftEmpty}>
               {active.draft?.status === "running" ? <LoaderCircle className={styles.spin} size={30} /> : active.draft?.status === "failed" ? <RefreshCw size={28} /> : <FileText size={30} strokeWidth={1.3} />}
               <h4>{active.draft?.status === "running" ? "Writing your proposal" : active.draft?.status === "failed" ? "This draft needs another attempt" : active.draft?.execution?.state === "not-started" ? "Drafting has not started" : active.draft ? "Your job is queued" : "A proposal starts with this job"}</h4>
               <p>{active.draft?.error || (active.draft?.status === "running" ? "The local writer is active. The proposal, answers and research will appear here. You can review another job in the meantime." : active.draft ? localExecution ? active.draft.execution?.state === "waiting" ? "Waiting for the earlier jobs in this active batch. You do not need to start it again." : "The brief is saved, but no writer is processing this job. Start drafting or cancel it below." : "Your connected AI can pick up this job. Results will appear here automatically when saved." : "Create a profile-specific proposal using your knowledge base and relevant case studies.")}</p>
@@ -301,7 +311,7 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
   </section>;
 }
 
-function DraftEditor({ link, pane, projectSelection, onDirty, onSaved, onNotice }: { link: JobDraft; pane: Pane; projectSelection: ProjectSelection; onDirty: (value: boolean) => void; onSaved: () => Promise<void>; onNotice: (value: string) => void }) {
+function DraftEditor({ link, pane, projectSelection, inputDirty, onDirty, onSaved, onNotice }: { link: JobDraft; pane: Pane; projectSelection: ProjectSelection; inputDirty: boolean; onDirty: (value: boolean) => void; onSaved: () => Promise<void>; onNotice: (value: string) => void }) {
   const [fields, setFields] = useState({ proposal: "", screeningAnswers: "", researchNotes: "" });
   const [attachments, setAttachments] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -378,7 +388,7 @@ function DraftEditor({ link, pane, projectSelection, onDirty, onSaved, onNotice 
       <div hidden={pane !== "proposal"}><label className={styles.editorLabel} htmlFor="proposal-body">Cover letter<span>Client-facing copy. Keep research and internal notes out of this field.</span></label><textarea id="proposal-body" className={styles.proposalText} disabled={saving || revisionBusy} value={fields.proposal} onChange={event => update("proposal", event.target.value)} /><p className={styles.wordCount}>{fields.proposal.trim() ? fields.proposal.trim().split(/\s+/).length : 0} words<span>{fields.proposal.length} characters</span></p></div>
       <div hidden={pane !== "answers"}><label className={styles.editorLabel} htmlFor="screening-answers">Screening answers<span>Answers stay separate from the cover letter. Verify the exact questions on Upwork.</span></label>{!fields.screeningAnswers.trim() && <p className={styles.editorError}>Pending verification: this draft contains no screening answers. Confirm the job’s exact questions on Upwork before final review.</p>}<textarea id="screening-answers" className={styles.proposalText} disabled={saving || revisionBusy} value={fields.screeningAnswers} onChange={event => update("screeningAnswers", event.target.value)} placeholder="Add the job’s screening questions and your answers…" /></div>
       <div hidden={pane !== "notes"}><label className={styles.editorLabel} htmlFor="research-notes">Research & internal notes<span>Client context, selected case studies, demo links and anything to verify.</span></label><textarea id="research-notes" className={styles.notesText} disabled={saving || revisionBusy} value={fields.researchNotes} onChange={event => update("researchNotes", event.target.value)} /><section className={styles.attachments}><div><h4>Attachments <span>{attachments.length}</span></h4><button className={styles.secondaryButton} disabled={uploading} onClick={() => fileInput.current?.click()}>{uploading ? <LoaderCircle size={14} className={styles.spin} /> : <Paperclip size={14} />}Add file</button><input ref={fileInput} type="file" className={styles.fileInput} aria-label="Attach a file to this proposal" onChange={event => void upload(event)} /></div><p>Supporting files for this job and profile only. Up to 10 MB each.</p>{attachments.length ? <ul>{attachments.map(file => <li key={file}><Paperclip size={14} /><a href={`/api/integrations/routines/attachments?${new URLSearchParams({ routine: link.routine, jobFile: link.jobFile, file: file.slice(attachmentPrefix.length) })}`} download>{file.slice(attachmentPrefix.length)}</a><ArrowDownToLine size={13} /></li>)}</ul> : <div className={styles.noAttachments}>No files attached to this proposal yet.</div>}</section></div>
-      <div hidden={pane !== "proposal"}><ProposalStudio link={link} fields={fields} dirty={dirty} saving={saving} savedAt={savedAt} baseHash={baseHash} projectSelection={projectSelection} onBusy={setRevisionBusy} onUnsavedChange={setConversationDirty} onSaved={onSaved} onNotice={onNotice} onReload={() => { if (!dirty || window.confirm("Discard unsaved changes and reload the saved draft?")) { setDirty(false); setLoadVersion(value => value + 1); } }} onUse={(result, saved, hash) => { setFields(result); setDirty(!saved); if (hash) setBaseHash(hash); if (saved) setSavedAt(new Date().toISOString()); }} /></div>
+      <div hidden={pane !== "proposal"}><ProposalStudio link={link} fields={fields} dirty={dirty || inputDirty} saving={saving} savedAt={savedAt} baseHash={baseHash} projectSelection={projectSelection} onBusy={setRevisionBusy} onUnsavedChange={setConversationDirty} onSaved={onSaved} onNotice={onNotice} onReload={() => { if (!dirty || window.confirm("Discard unsaved changes and reload the saved draft?")) { setDirty(false); setLoadVersion(value => value + 1); } }} onUse={(result, saved, hash) => { setFields(result); setDirty(!saved); if (hash) setBaseHash(hash); if (saved) setSavedAt(new Date().toISOString()); }} /></div>
       <div className={styles.saveBar}><span>{dirty ? <><span className={styles.unsavedDot} />Unsaved changes</> : <><Check size={14} />All changes saved</>}</span><div><button className={styles.secondaryButton} disabled={saving || revisionBusy || !baseHash || !dirty || !Object.values(fields).some(value => value.trim())} onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</button><button className={styles.primaryButton} disabled={saving || revisionBusy || !baseHash || !fields.proposal.trim() || (link.status === "reviewed" && !dirty)} onClick={() => void save(true)}><CheckCheck size={15} />{link.status === "reviewed" && !dirty ? "Reviewed" : "Mark reviewed"}</button></div></div>
       <p className={styles.reviewNote}><Clock3 size={13} />Reviewing or saving a draft does not submit an application or spend Connects.</p>
     </>}

@@ -16,6 +16,11 @@ import { validateWritingConfig } from "../lib/writing-config";
 import { stageForJob } from "../lib/apply-jobs-view";
 import type { UpworkKnowledgeRecord } from "../lib/domain";
 import { accounts, cookieName, createSession } from "../lib/auth";
+import { GET as READ_CONTEXT, POST as CONTEXT } from "../app/api/integrations/proposal-context/route";
+import { readJobIntake, saveJobIntake, jobContext } from "../lib/proposal-intake-store";
+import { assertFullDescription, intakeFromFields } from "../lib/proposal-intake";
+import { writeStateFile } from "../lib/writing-settings";
+import { parseKnowledge } from "../lib/upwork-knowledge";
 
 const req = (body: unknown, method = "POST") => new NextRequest("http://127.0.0.1/api/integrations/writing", { method, headers: { host: "127.0.0.1", "content-type": "application/json" }, body: JSON.stringify(body) });
 const get = (routine: string, jobFile: string, extra = "") => new NextRequest(`http://127.0.0.1/api/integrations/routines/revisions?${new URLSearchParams({ routine, jobFile })}${extra}`, { headers: { host: "127.0.0.1" } });
@@ -119,6 +124,8 @@ test("new writing and conversation endpoints retain production authentication an
     assert.equal((await SAVE_SETTINGS(req({}, "PUT"))).status, 401);
     assert.equal((await THREAD(new NextRequest("http://127.0.0.1/api/integrations/routines/thread"))).status, 401);
     assert.equal((await MESSAGE(req({}))).status, 401);
+    assert.equal((await READ_CONTEXT(new NextRequest("http://127.0.0.1/api/integrations/proposal-context"))).status, 401);
+    assert.equal((await CONTEXT(req({}))).status, 401);
   } finally { if (previous === undefined) Reflect.deleteProperty(process.env, "NODE_ENV"); else Object.assign(process.env, { NODE_ENV: previous }); }
 });
 
@@ -131,6 +138,7 @@ test("authenticated settings and thread changes still reject cross-origin reques
     const foreign = (method: string) => new NextRequest("https://dashboard.synthetic.test/api/integrations/writing", { method, headers: { host: "dashboard.synthetic.test", origin: "https://untrusted.test", cookie, "content-type": "application/json" }, body: "{}" });
     assert.equal((await SAVE_SETTINGS(foreign("PUT"))).status, 403);
     assert.equal((await MESSAGE(foreign("POST"))).status, 403);
+    assert.equal((await CONTEXT(foreign("POST"))).status, 403);
   } finally { for (const [key, value] of previous) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } }
 });
 
@@ -144,3 +152,52 @@ test("oversized input never spawns a CLI and validation errors are not misreport
   assert.equal(writerError(Error("This job conversation exceeds the safe context limit.")), "This job conversation exceeds the safe context limit.");
   assert.match(writerError(Error("Usage limit reached")), /no automatic retry/);
 }));
+
+test("full-page intake is job/profile scoped, conflict safe and preserved verbatim in preview, generation and repeated revisions", async () => fixture(async ({ logs }) => {
+  const record = job("83001"); delete record.fields["Job Description"];
+  const check = async () => (await CONTEXT(req({ action: "check", record, profile: "ZAIN" }))).json();
+  assert.equal((await check()).ready, false);
+  const created = await createProposalRoutine([record], "ZAIN"), routine = created.folder, jobFile = (await loadRoutine(routine)).summary.jobs[0].jobFile;
+  const blocked = await (await RUN(req({ routine, model: "chatgpt" }))).json(); assert.equal(blocked.failed, 1); assert.equal((await logs()).length, 0);
+  assert.match((await loadRoutine(routine)).summary.jobs[0].error!, /Full job description is missing/);
+  const intake = { description: "FULL_PAGE_SENTINEL\n## Scope\nFix duplicate Shopify orders when Stripe retries webhooks. Keep checkout discounts working.\n## Deliverables\nInclude regression tests and a rollout checklist.", screeningQuestions: "How will you prevent duplicate orders?\nHow will you preserve checkout discounts?", screeningStatus: "provided", ownerNotes: "Do not promise a timeline. OWNER_NOTE_SENTINEL" };
+  const saved = await CONTEXT(req({ action: "save", recordId: record.recordId, profile: "ZAIN", intake, baseRevision: 0 })); assert.equal(saved.status, 200);
+  assert.equal((await CONTEXT(req({ action: "save", recordId: record.recordId, profile: "ZAIN", intake, baseRevision: 0 }))).status, 409);
+  assert.equal((await check()).ready, true); assert.equal(await readJobIntake(record.recordId, "HASSAN"), undefined);
+  const read = await READ_CONTEXT(new NextRequest(`http://127.0.0.1/api/integrations/proposal-context?${new URLSearchParams({ recordId: record.recordId, profile: "ZAIN" })}`, { headers: { host: "127.0.0.1" } })); assert.equal((await read.json()).saved.intake.description, intake.description);
+  const preview = await (await CONTEXT(req({ action: "preview", record, profile: "ZAIN" }))).json(); assert.equal(preview.previewOnly, true); assert.equal(preview.upworkAccess, false); assert.equal((await logs()).length, 0);
+  assert.equal((await (await RUN(req({ routine, model: "chatgpt" }))).json()).count, 1);
+  assert.equal((await logs())[0].prompt, preview.input.prompt);
+  assert.match(preview.input.prompt, /FULL_PAGE_SENTINEL/); assert.match(preview.input.prompt, /OWNER_NOTE_SENTINEL/); assert.match(preview.input.prompt, /preserve checkout discounts/);
+  for (const instruction of ["Emphasize regression coverage", "Explain the rollout checklist"]) {
+    const state = await (await VERSIONS(get(routine, jobFile))).json();
+    assert.equal((await REVISE(req({ routine, jobFile, model: "chatgpt", instruction, baseHash: state.baseHash }))).status, 200);
+  }
+  const requests = await logs(); assert.equal(requests.length, 3); assert.ok(requests.slice(1).every(item => item.args.includes("resume") && item.prompt.includes("FULL_PAGE_SENTINEL")));
+  const context = await jobContext("", record.recordId, "ZAIN", record.fields); assert.equal(context.intake.description, intake.description);
+  await saveJobIntake(record.recordId, "ZAIN", { ...intake, description: `${intake.description}\nAdditional confirmed scope: asynchronous refund reconciliation.` }, 1);
+  const state = await (await VERSIONS(get(routine, jobFile))).json();
+  assert.equal((await REVISE(req({ routine, jobFile, model: "chatgpt", instruction: "Use the corrected full scope", baseHash: state.baseHash }))).status, 200);
+  assert.ok(!(await logs()).at(-1)!.args.includes("resume"), "Changed brief starts a clean CLI context rather than carrying stale assumptions");
+}));
+
+test("writing migration retires bundled studies/index, archives prior settings and preserves customized limits", async () => fixture(async () => {
+  const state = await readWritingSettings(), old = structuredClone(state.config); delete old.materialPolicy;
+  old.profiles.ZAIN.wordLimit = 250; old.profiles.ZAIN.smallBudgetWordLimit = 100;
+  old.profiles.HASSAN.wordLimit = 420; old.profiles.HASSAN.smallBudgetWordLimit = 210;
+  old.documents.push({ id: "legacy-case", name: "Bundled case", sourcePath: "_reference/portfolio/case-study-legacy.md", content: "RETIRED_PORTFOLIO_SENTINEL", enabled: true, profiles: ["ZAIN", "HASSAN"], stages: ["proposal"] });
+  await writeStateFile("writing-settings.json", JSON.stringify({ config: old, revisions: [{ revision: 1, updatedAt: old.updatedAt }] }));
+  const migrated = await readWritingSettings(); assert.equal(migrated.config.revision, 2); assert.equal(migrated.config.materialPolicy, "external-catalog");
+  assert.ok(!migrated.config.documents.some(doc => doc.sourcePath?.startsWith("_reference/portfolio/")));
+  assert.equal(migrated.config.profiles.ZAIN.wordLimit, 350); assert.equal(migrated.config.profiles.ZAIN.smallBudgetWordLimit, 250);
+  assert.equal(migrated.config.profiles.HASSAN.wordLimit, 420); assert.equal((await readWritingSettings(1)).config.documents.at(-1)!.id, "legacy-case");
+  assert.doesNotMatch((await readProposalKnowledge("legacy", "ZAIN")).content, /RETIRED_PORTFOLIO_SENTINEL/);
+  assert.equal((await readWritingSettings()).config.revision, 2, "Migration runs once, not on every read");
+}));
+
+test("source parser preserves listing/question columns and missing descriptions cannot pass readiness", () => {
+  const description = "## Client deliverables\nPreserve the complete Markdown listing and implement Stripe webhook idempotency.";
+  const fields = parseKnowledge([["Job ID", "Job Title", "Job URL", "Discovered At", "Decision Status", "Job Description", "Screening Questions"], ["84001", "Synthetic", "https://www.upwork.com/jobs/~84001", "2026-12-02", "New", description, "Explain your test strategy?"]], "relevant-jobs", "synthetic", "Relevant Jobs").upworkKnowledge![0].fields;
+  const intake = intakeFromFields(fields); assert.equal(intake.description, description); assert.equal(intake.screeningStatus, "provided"); assert.doesNotThrow(() => assertFullDescription(intake));
+  assert.throws(() => assertFullDescription(intakeFromFields({ "Job Title": "Metadata only", "Job URL": "https://www.upwork.com/jobs/~1" })), /Full job description is missing/);
+});

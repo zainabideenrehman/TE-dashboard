@@ -13,7 +13,7 @@ import { defaultMapping, type UpworkKnowledgeRecord } from "../lib/domain";
 import type { ProjectCatalogEntry, ProjectSelection } from "../lib/project-catalog";
 
 const request = (body: unknown) => new NextRequest("http://127.0.0.1/api/integrations/routines", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-const job = (id: string, name: string): UpworkKnowledgeRecord => ({ recordId: id, kind: "relevant-jobs", source: { spreadsheetId: "synthetic", tab: "Relevant Jobs", row: 2 }, fields: { "Job ID": id, "Job Title": name, "Required Skills": "Stripe" }, issues: [] });
+const job = (id: string, name: string): UpworkKnowledgeRecord => ({ recordId: id, kind: "relevant-jobs", source: { spreadsheetId: "synthetic", tab: "Relevant Jobs", row: 2 }, fields: { "Job ID": id, "Job Title": name, "Required Skills": "Stripe", "Job Description": "Prevent duplicate payments when Stripe webhooks retry and cover the payment state transitions with tests." }, issues: [] });
 const project = (name: string): ProjectCatalogEntry => ({ projectId: `catalog:${name}`, name, summary: `${name} documented capability`, websiteUrls: [], demoUrls: [], caseStudyUrls: [], technicalCaseStudyUrls: [], issues: [], source: { spreadsheetId: "synthetic", tab: "Projects", row: 2 } });
 const manual = (id: string): ProjectSelection => ({ mode: "manual", projectIds: [id] });
 

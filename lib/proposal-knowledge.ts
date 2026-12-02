@@ -11,7 +11,7 @@ function tokens(value: string) { return new Set((value.toLowerCase().match(/[a-z
 export function retrievalText(jobContent: string) {
   const headings = [...jobContent.matchAll(/^## ([^\r\n]+)\r?$/gm)];
   if (!headings.length) return jobContent;
-  const allowed = new Set(["Job Title", "Job Description", "Description", "Required Skills", "Primary Vertical", "Matched Projects", "Decision Notes", "Additional Notes"]);
+  const allowed = new Set(["Job Title", "Job Description", "Description", "Required Skills", "Primary Vertical", "Matched Projects", "Decision Notes", "Additional Notes", "Canonical job description and owner context"]);
   return [jobContent.match(/^# (.+)$/m)?.[1] || "", ...headings.flatMap((heading, index) => allowed.has(heading[1]) ? [jobContent.slice(heading.index! + heading[0].length, headings[index + 1]?.index ?? jobContent.length)] : [])].join("\n");
 }
 
