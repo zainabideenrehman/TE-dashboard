@@ -69,6 +69,7 @@ function CatalogProjectCard({ project, reasons, selected, disabled, onToggle }: 
       <strong>{name}</strong>
     </label> : <div className={styles.projectHeading}><BookOpen size={14} aria-hidden="true" /><h5>{name}</h5></div>}
     <p className={styles.oneLiner} id={`${id}-summary`} title={summary}>{summary}</p>
+    {project.issues.some(issue => /duplicate project name/i.test(issue)) && <p className={styles.info}>Catalog source: {project.source.tab}, row {project.source.row}. Separate record, not merged.</p>}
     {metadata.length > 0 && <div className={styles.metadata}>{metadata.map(item => <span key={item.label}><span className={styles.srOnly}>{item.label}: </span>{item.value}</span>)}</div>}
     {!!reasons?.length && <p className={styles.reasons}><span className={styles.srOnly}>Match reasons: </span>{reasons.join(" · ")}</p>}
     {links.length > 0 ? <div className={styles.links}>{links.map(link => <a key={`${link.label}-${link.href}`} href={link.href} target="_blank" rel="noopener noreferrer" title={link.href} aria-label={`${name}: ${link.label} (opens in a new tab)`}>{link.label}<ArrowUpRight size={12} aria-hidden="true" /></a>)}</div> : <p className={styles.noLinks}>No usable links recorded.</p>}

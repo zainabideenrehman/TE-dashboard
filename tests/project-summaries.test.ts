@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createProjectSummaryService, ProjectSummaryConflict, projectSummaryStateName } from "../lib/project-summary-service";
 import { WritingConflict } from "../lib/writing-settings";
-import { extractiveSummaryContent, safeProofQuotes, validateSummaryEdit } from "../lib/project-summaries";
+import { extractiveSummaryContent, projectIsConfidential, safeProofQuotes, validateSummaryEdit } from "../lib/project-summaries";
 import type { ProjectCatalogEntry } from "../lib/project-catalog";
 import type { SummaryCaseStudies } from "../lib/project-summaries";
 
@@ -57,6 +57,13 @@ test("summary extraction prioritizes later delivered technical proof over introd
   assert.match(quotes, /Redis/);
   assert.doesNotMatch(quotes, /telepathy/);
   assert.ok((quotes.match(/generic travel/g) || []).length <= 1);
+});
+
+test("explicit project sharing restrictions remain confidential without hiding public projects with internal subsections", () => {
+  const entry = project();
+  const cases = (text: string): SummaryCaseStudies => ({ documents: [{ fileId: "synthetic", name: "case.md", url: entry.caseStudyUrls[0], text, truncated: false }], warnings: [] });
+  assert.equal(projectIsConfidential(entry, cases("# Atlas\nSharing: confidential under NDA\nSupported application details.")), true);
+  assert.equal(projectIsConfidential(entry, cases("# Atlas\n## Internal only\nPrivate planning details\n## Public overview\nDocumented application details.")), false);
 });
 
 test("explicit prepare refreshes source and saves revisions; owner review is explicit and conflict-safe", async () => {

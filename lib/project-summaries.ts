@@ -34,7 +34,7 @@ export function projectIsConfidential(project: ProjectCatalogEntry, cases: Summa
   return cases.documents.some(doc => restriction.test(doc.name) || doc.text.split(/\r?\n/).some(line => {
     const clean = line.replace(/[*_`#]/g, "").trim();
     const subsection = /^\s*#{2,6}\s+/.test(line);
-    return /^(?:client|project|confidentiality|classification|visibility)\s*[:.]/i.test(clean) && restriction.test(clean)
+    return /^(?:client|project|confidentiality|classification|sharing|visibility)\s*[:.]/i.test(clean) && restriction.test(clean)
       || !subsection && /^(?:confidential|internal[ -]only|private[ -]only)(?:\s+case study)?[.!:]?$/i.test(clean);
   }));
 }

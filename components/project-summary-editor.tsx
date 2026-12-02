@@ -112,7 +112,7 @@ export function ProjectSummaryEditor({ onUnsavedChange }: { onUnsavedChange: (di
       setNotice(`${stopPreparing.current ? "Stopped" : "Finished"}: ${current.done - current.failures.length} summaries available from ${current.done} checked projects. Extracted drafts need review; existing cards were preserved.`);
     } finally { locked.current = false; setBusy(false); setPreparing(false); }
   }
-  const projects = [...catalog.projects.map(project => ({ projectId: project.projectId, name: project.name })), ...summaries.filter(item => !catalog.projects.some(project => project.projectId === item.projectId)).map(item => ({ projectId: item.projectId, name: `${item.name} · saved summary` }))];
+  const projects = [...catalog.projects.map(project => ({ projectId: project.projectId, name: `${project.name}${project.issues.some(issue => /duplicate project name/i.test(issue)) ? ` · ${project.source.tab}, row ${project.source.row}` : ""}` })), ...summaries.filter(item => !catalog.projects.some(project => project.projectId === item.projectId)).map(item => ({ projectId: item.projectId, name: `${item.name} · saved summary` }))];
   const currentProject = catalog.projects.find(project => project.projectId === projectId);
   const disabled = busy || loadingSummary;
   return <div className={styles.editor}>
