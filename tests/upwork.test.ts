@@ -162,7 +162,7 @@ test("Upwork source preview/publish/refresh is bounded and preserves last-good d
   await executeAction({action:"publish",sourceId,mapping:appliedMapping},deps);
   await refresh(sourceId,true,deps);
   assert.equal(registry.sources[0].data?.upwork?.length,1);
-  assert.ok(bounds.every(bound=>bound===47));
+  assert.ok(bounds.every(bound=>bound===48));
   const previous=structuredClone(registry.sources[0].data);
   grid=fixture();grid[0][1]="Unreviewed structure change";
   await refresh(sourceId,true,deps);
@@ -237,13 +237,14 @@ test("weekly reports preserve agency and client outcomes and connects history ex
   assert.equal(history[0].fields.Payement, undefined);
 });
 
-test("a client hire marking alone does not establish an agency hire", () => {
+test("the owner-confirmed Hired outcome counts our hire independently of the listing status", () => {
   const proposal = {
     recordId: "demo", submittedDate: "2026-11-20", title: "Synthetic job", owner: "Demo",
     profile: "Demo", rawStage: "", flags: { hired: true }, source: { spreadsheetId: "demo", tab: "Applied", row: 2 },
   };
   const stats = upworkAnalytics([proposal], "2026-11-23");
-  assert.equal(stats.wins, 0);
-  assert.equal(stats.hireEvidence, false);
+  assert.equal(stats.wins, 1);
+  assert.equal(stats.hireEvidence, true);
   assert.equal(upworkAnalytics([{ ...proposal, stage: "Won" }], "2026-11-23").wins, 1);
+  assert.equal(upworkAnalytics([{ ...proposal, flags: {}, jobStatus: "Hired" }], "2026-11-23").wins, 0);
 });

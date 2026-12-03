@@ -87,7 +87,7 @@ export function discoveryStats(rows:DiscoveryRow[]) {
   const rate=(group:DiscoveryRow[])=>group.length&&group.some(r=>r.appliedKnown)?group.filter(r=>r.applied).length/group.length:undefined;
   const scores=rows.flatMap(r=>r.score===undefined?[]:[r.score]);
   const interviewEvidence=rows.some(r=>r.matched.some(p=>p.flags?.interviewed!==undefined||!!p.interviewDate||p.stage==="Interview"));
-  const hireEvidence=rows.some(r=>r.matched.some(p=>p.flags?.hired===false||!!p.wonDate||p.stage==="Won"||p.stage==="Lost"));
+  const hireEvidence=rows.some(r=>r.matched.some(p=>p.flags?.hired!==undefined||!!p.wonDate||p.stage==="Won"||p.stage==="Lost"));
   return {total:rows.length,clean:clean.length,hold:hold.length,unknownHold:rows.length-clean.length-hold.length,
     interviews:interviewEvidence?rows.filter(r=>r.matched.some(p=>agencyInterview(p,r.asOf))).length:undefined,
     hires:hireEvidence?rows.filter(r=>r.matched.some(p=>agencyHire(p,r.asOf))).length:undefined,

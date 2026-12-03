@@ -1,11 +1,13 @@
 import type { upworkAnalytics, upworkTimeline } from "@/lib/upwork";
+import { formatResponseMinutes } from "@/lib/upwork-performance";
 
 const metrics = {
   proposals: "Opportunities",
   viewed: "Views",
-  replies: "Replies",
-  interviews: "Interviews",
-  wins: "Hires",
+  replies: "Our messages",
+  interviews: "Our interviews",
+  calls: "Our calls",
+  wins: "Our hires",
   connects: "Connects",
 } as const;
 export type TrendMetric = keyof typeof metrics;
@@ -16,6 +18,7 @@ function metricAvailable(stats: ReturnType<typeof upworkAnalytics>, metric: Tren
     case "replies": return stats.replyEvidence;
     case "interviews": return stats.interviewEvidence;
     case "wins": return stats.hireEvidence;
+    case "calls": return stats.callsCoverage > 0;
     case "connects": return stats.connectsCoverage > 0;
     default: return true;
   }
@@ -58,7 +61,7 @@ export function UpworkTrend({
 }
 
 export function UpworkOutcomeRates({ stats }: { stats: ReturnType<typeof upworkAnalytics> }) {
-  const outcomes = ["viewed", "replies", "interviews", "wins"] as const;
+  const outcomes = ["viewed", "replies", "interviews", "calls", "wins"] as const;
   return <section className="panel min-w-0">
     <h2>Recorded outcome rates</h2>
     <p className="muted mt-1 text-xs">Share of all selected opportunities with each recorded outcome. Each outcome is measured independently.</p>
@@ -81,5 +84,13 @@ export function UpworkOutcomeRates({ stats }: { stats: ReturnType<typeof upworkA
         </div>;
       })}
     </dl>
+  </section>;
+}
+
+export function UpworkResponseTimes({ stats }: { stats: ReturnType<typeof upworkAnalytics> }) {
+  return <section className="panel min-w-0">
+    <h2>Client response times</h2>
+    <p className="muted mt-2 text-sm">{stats.responseTimeRecorded} of {stats.proposals} applications have a recorded response-time value. {stats.responseTimeParsed} are explicit durations usable for the average and median. A date, clock time or note stays visible without inventing elapsed time or a message outcome.</p>
+    {stats.responseTimeBreakdown.length ? <div className="mt-4 max-h-64 overflow-auto" tabIndex={0}><table><thead className="sticky top-0"><tr><th>Recorded value</th><th>Applications</th><th>Elapsed time</th></tr></thead><tbody>{stats.responseTimeBreakdown.map(row => <tr key={row.label}><td>{row.label}</td><td>{row.count}</td><td>{row.minutes === undefined ? "Not calculable from this value" : formatResponseMinutes(row.minutes)}</td></tr>)}</tbody></table></div> : <p className="muted mt-4">No client response times recorded in this selection.</p>}
   </section>;
 }

@@ -31,6 +31,8 @@ export type UpworkProposal = {
   owner: string;
   profile: string;
   rawStage: string;
+  jobStatus?: string;
+  clientResponseTime?: string;
   stage?: UpworkStage;
   replyDate?: string;
   interviewDate?: string;

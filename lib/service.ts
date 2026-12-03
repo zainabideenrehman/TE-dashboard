@@ -212,7 +212,7 @@ async function readSourceGrid(source: Source, deps: Dependencies, mapping = sour
   }
   // Reuse the metadata just read and identity-checked in this operation. This
   // is not a cross-request cache: inspection and refresh still read fresh tabs.
-  return deps.client.grid(source.spreadsheetId, source.tabName, source.dataType === "attendance" ? mapping.attendance?.firstRow : undefined, source.dataType === "upwork-bd" ? mapping.upwork?.knowledge === "keywords" ? 19 : mapping.upwork?.knowledge === "relevant-jobs" ? 59 : mapping.upwork?.appliedJobs ? 47 : undefined : undefined, tab);
+  return deps.client.grid(source.spreadsheetId, source.tabName, source.dataType === "attendance" ? mapping.attendance?.firstRow : undefined, source.dataType === "upwork-bd" ? mapping.upwork?.knowledge === "keywords" ? 19 : mapping.upwork?.knowledge === "relevant-jobs" ? 59 : mapping.upwork?.appliedJobs ? 48 : undefined : undefined, tab);
 }
 async function readNameFormatting(
   grid: Grid,

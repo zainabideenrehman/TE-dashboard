@@ -17,6 +17,13 @@ function validDate(year: number, month: number, day: number) {
   const parsed = new Date(iso);
   return !isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === iso ? iso : undefined;
 }
+function namedDate(text: string, year: number): string | undefined {
+  const month = "(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
+  const dayFirst = text.match(new RegExp("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+" + month + "(?:,?\\s+(\\d{4}))?\\b", "i"));
+  if (dayFirst) return validDate(dayFirst[3] ? Number(dayFirst[3]) : year, monthNames.indexOf(dayFirst[2].slice(0, 3).toLowerCase()) + 1, Number(dayFirst[1]));
+  const monthFirst = text.match(new RegExp("\\b" + month + "\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4}))?", "i"));
+  return monthFirst ? validDate(monthFirst[3] ? Number(monthFirst[3]) : year, monthNames.indexOf(monthFirst[1].slice(0, 3).toLowerCase()) + 1, Number(monthFirst[2])) : undefined;
+}
 export function appliedDate(text: string, year: number, dayLabel = ""): string | undefined {
   text = text.trim();
   const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -27,6 +34,10 @@ export function appliedDate(text: string, year: number, dayLabel = ""): string |
     if (a > 12 && b <= 12) return validDate(y, b, a);
     if (b > 12 && a <= 12) return validDate(y, a, b);
     if (a === b) return validDate(y, a, b);
+    // A complete named Day value disambiguates numeric anchors. Month/year
+    // labels alone still need the existing weekday cross-check below.
+    const named = namedDate(dayLabel, year);
+    if (named && [validDate(y, a, b), validDate(y, b, a)].includes(named)) return named;
     const context = dayLabel.match(/^(Sun(?:day)?|Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?),\s+([a-z]+)\s+(\d{4})$/i);
     if (!context || Number(context[3]) !== y || monthSectionYear(`${context[2]} ${context[3]}`) !== y) return undefined;
     const month = monthNames.indexOf(context[2].slice(0, 3).toLowerCase()) + 1;
@@ -34,9 +45,7 @@ export function appliedDate(text: string, year: number, dayLabel = ""): string |
     const date = day === undefined ? undefined : validDate(y, month, day);
     return date && weekdayOf(date) === context[1].slice(0, 3).toLowerCase() ? date : undefined;
   }
-  const named = text.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?:,?\s+(\d{4}))?\b/i);
-  if (named) return validDate(named[3] ? Number(named[3]) : year, monthNames.indexOf(named[2].slice(0,3).toLowerCase()) + 1, Number(named[1]));
-  return undefined;
+  return namedDate(text, year);
 }
 export function parseAppliedJobs(grid: Grid, m: UpworkMapping, spreadsheetId: string, tab: string, links?: ProfileLinkCells): Parsed {
   const rules = m.appliedJobs!;
@@ -60,6 +69,10 @@ export function parseAppliedJobs(grid: Grid, m: UpworkMapping, spreadsheetId: st
   if (header[rules.dateAnchorColumn]?.trim() && header[rules.dateAnchorColumn].trim()!=="Applied Date") throw Error("The approved date-anchor column changed; review structure.");
   const titleCol=index(m.title,true), dateCol=index(m.submittedDate,true), stageCol=index(m.stage,true), ownerCol=index(m.owner,true), profileCol=index(m.profile,true), connectsCol=index(m.connects,true), kindCol=index("Proposal/Invite",true), boostCol=index("Boosted Connects",true), timeCol=index("Time",true);
   const totalCol = index('Total Connects');
+  const jobStatusColumns = header.flatMap((label, column) => /^(?:job\s+)?status$/i.test(label.trim()) ? [column] : []);
+  if (jobStatusColumns.length > 1) throw Error("Ambiguous job status column.");
+  const jobStatusCol = jobStatusColumns[0] ?? -1;
+  const responseTimeCol = index("Client Response Time");
   const outbidColumns = header.flatMap((label, column) => /^(?:out\s*bid|outbit)$/i.test(label.trim()) ? [column] : []);
   if (outbidColumns.length > 1) throw Error("Ambiguous Outbid column.");
   const outbidCol = outbidColumns[0] ?? -1;
@@ -110,6 +123,9 @@ export function parseAppliedJobs(grid: Grid, m: UpworkMapping, spreadsheetId: st
     if(!kind)issues.push("Proposal/Invite type missing or unrecognized.");
     const details: Record<string,string>={};
     for(const label of ["Tech Stack Skills","Search Term","Posted","Proposals","Budget","Hourly/Fixed Rate","Bid","Avg. Hourly Rate","Total Spent","Duration","Project Length","Expertise","Featured","Hire Rate","Jobs Posted","Open Jobs","Member Since","Last Viewed","Interviewing","current Interviewing","Interviews","Invites Sent","Unanswered Invites","Payment Method Verified","Client Response Time","Loom","Notion","Claude Link","Hired","Result"]) {const ci=index(label);if(ci>=0&&cell(ci))details[label]=cell(ci);}
+    const jobStatus = cell(jobStatusCol) || undefined;
+    const clientResponseTime = cell(responseTimeCol) || undefined;
+    if (jobStatus) details["Job status"] = jobStatus;
     const locations=header.flatMap((label,ci)=>label.trim()==="Location"?[ci]:[]);
     if(locations.length<=2)for(const [i,ci] of locations.entries())if(cell(ci))details[i===0?"Job location":"Client location"]=cell(ci);
     let jobUrl: string | undefined;
@@ -121,7 +137,7 @@ export function parseAppliedJobs(grid: Grid, m: UpworkMapping, spreadsheetId: st
       else if (linkCell.urls.length) issues.push("Job links are ambiguous or not an HTTPS Upwork URL; link not exposed.");
     }
     for(const issue of issues)reviews.push(`Row ${at}: ${issue}`);
-    proposals.push({recordId:`${spreadsheetId}/${tab}/row:${at}`,submittedDate,title,owner,profile:cell(profileCol)||"Unspecified",rawStage,stage,kind,connects,boostedConnects,totalConnects,jobUrl,flags,rawDate,rawTime:cell(timeCol),details,issues,source:{spreadsheetId,tab,row:at}});
+    proposals.push({recordId:`${spreadsheetId}/${tab}/row:${at}`,submittedDate,title,owner,profile:cell(profileCol)||"Unspecified",rawStage,stage,jobStatus,clientResponseTime,kind,connects,boostedConnects,totalConnects,jobUrl,flags,rawDate,rawTime:cell(timeCol),details,issues,source:{spreadsheetId,tab,row:at}});
   }
   if(!proposals.length)throw Error("No Applied Jobs records found; last-good data retained.");
   return {employees:[],attendance:[],upwork:proposals,warnings:[],reviews};
