@@ -8,7 +8,11 @@ export function loopbackCheck(base, route, { method = "GET", headers = {}, body 
     throw Error("Smoke checks must target loopback.");
   }
   return new Promise((resolve, reject) => {
-    const request = http.request(target, { method, headers, signal: AbortSignal.timeout(240_000) }, response => {
+    // Explicit framing also sends DELETE bodies correctly. Relying on Node's
+    // method-dependent defaults can produce an unframed body and an HTTP 400
+    // before the application has a chance to check authentication.
+    const framedHeaders = { ...headers, ...(body !== undefined ? { "Content-Length": Buffer.byteLength(body) } : {}) };
+    const request = http.request(target, { method, headers: framedHeaders, signal: AbortSignal.timeout(240_000) }, response => {
       const chunks = [];
       let size = 0;
       response.on("data", chunk => {

@@ -66,7 +66,7 @@ try {
     publicFields(role, ["id", "label", "description", "sections"], "Role definition");
     if (!["admin", "bd", "hr", "social"].includes(role.id) || typeof role.label !== "string" || typeof role.description !== "string" || !Array.isArray(role.sections) || role.sections.some(section => typeof section !== "string")) throw Error("Role definition is invalid.");
   }
-  if (new Set(users.roles.map(role => role.id)).size !== 3 || !users.users.some(user => user.id === access.user.id && user.active && user.role === "admin" && !user.requirePasswordChange)) throw Error("The user directory is missing the signed-in administrator or supported roles.");
+  if (new Set(users.roles.map(role => role.id)).size !== 4 || !users.users.some(user => user.id === access.user.id && user.active && user.role === "admin" && !user.requirePasswordChange)) throw Error("The user directory is missing the signed-in administrator or supported roles.");
   await check("/account", 200, true);
   await check("/users", 200, true);
   await check("/api/dashboard", 401);
