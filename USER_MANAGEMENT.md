@@ -6,8 +6,8 @@ Dashboard accounts are separate from employee records in Google Sheets. Account 
 
 | Role | Workspace access |
 | --- | --- |
-| Admin | All sections: Overview, Employees, Attendance, Upwork BD, Calendar, Data Sources, Integrations, Local Chat and Users. Can create, edit, disable, delete and reset other dashboard accounts and manage calendar connections. |
-| BD | Upwork only: reports, applications, proposals and writing settings. The CLI readiness read needed by proposals is allowed; Local Chat and general Integrations navigation are not. |
+| Admin | All sections: Overview, Employees, Attendance, Upwork BD, Workspace, Calendar, Data Sources, Integrations, Local Chat and Users. Can create, edit, disable, delete and reset other dashboard accounts and manage calendar connections. |
+| BD | **Upwork BD** for reports, applications and writing settings; **Workspace** for Apply Jobs, job briefs, proposals, answers and drafts. The CLI readiness read needed by proposals is allowed; Local Chat and general Integrations navigation are not. |
 | HR | People only: Employees and Attendance. |
 | Social media | Calendar only: read the connected content calendars and scheduled posts. Cannot manage connections, read Sheets, or manage other users. |
 

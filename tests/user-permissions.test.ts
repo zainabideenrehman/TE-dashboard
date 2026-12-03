@@ -71,6 +71,7 @@ const routeMatrix: [string, string, readonly UserRole[]][] = [
   ["/people/employees", "GET", ["admin", "hr"]],
   ["/people/attendance", "GET", ["admin", "hr"]],
   ["/bd/upwork", "GET", ["admin", "bd"]],
+  ["/bd/workspace", "GET", ["admin", "bd"]],
   ["/data-sources", "GET", ["admin"]],
   ["/integrations", "GET", ["admin"]],
   ["/chat", "GET", ["admin"]],
@@ -178,7 +179,7 @@ test("forced first-login passwords allow account recovery paths and deny workspa
     assert.equal(authorized(req), true);
     assert.equal(middleware(req).headers.get("x-middleware-next"), "1");
   }
-  for (const [pathname, method] of [["/", "GET"], ["/people/employees", "GET"], ["/users", "GET"], ["/api/dashboard", "GET"], ["/api/users", "POST"], ["/api/chat/status", "GET"], [`/api/users/${pending.id}/avatar`, "POST"], [`/api/users/${pending.id}/avatar`, "DELETE"]]) {
+  for (const [pathname, method] of [["/", "GET"], ["/bd/workspace", "GET"], ["/people/employees", "GET"], ["/users", "GET"], ["/api/dashboard", "GET"], ["/api/users", "POST"], ["/api/chat/status", "GET"], [`/api/users/${pending.id}/avatar`, "POST"], [`/api/users/${pending.id}/avatar`, "DELETE"]]) {
     assert.equal(passwordChangeRoute(pathname, method), false);
     const req = request(pathname, { method, token: cookie });
     assert.equal(authorized(req), false);

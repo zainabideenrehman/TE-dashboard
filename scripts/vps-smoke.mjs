@@ -27,6 +27,7 @@ try {
     return response;
   }
   await check("/login", 200);
+  await check("/bd/workspace", 307);
   const calendarRoute = `/api/calendar?${new URLSearchParams({ month: new Date().toISOString().slice(0, 7), timeZone: "UTC" })}`;
   for (const route of ["/api/auth/session", "/api/users", "/api/account", calendarRoute]) await check(route, 401);
   await check("/api/calendar/sources", 401, false, "POST", {});
@@ -69,6 +70,7 @@ try {
   if (new Set(users.roles.map(role => role.id)).size !== 4 || !users.users.some(user => user.id === access.user.id && user.active && user.role === "admin" && !user.requirePasswordChange)) throw Error("The user directory is missing the signed-in administrator or supported roles.");
   await check("/account", 200, true);
   await check("/users", 200, true);
+  await check("/bd/workspace", 200, true);
   await check("/api/dashboard", 401);
   await check("/api/chat/status", 401);
   await check("/api/integrations/routines", 401);

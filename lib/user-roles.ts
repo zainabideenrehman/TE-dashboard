@@ -10,8 +10,8 @@ export type WorkspaceAccess = {
   home: string; localDevelopment: boolean;
 };
 export const roleDefinitions = [
-  { id: "admin", label: "Admin", description: "All workspace sections and user management.", sections: ["Overview", "Employees", "Attendance", "Upwork BD", "Calendar", "Data Sources", "Integrations", "Local Chat", "Users"] },
-  { id: "bd", label: "BD", description: "Upwork reports, applications, proposals and writing settings only.", sections: ["Upwork BD"] },
+  { id: "admin", label: "Admin", description: "All workspace sections and user management.", sections: ["Overview", "Employees", "Attendance", "Upwork BD", "Workspace", "Calendar", "Data Sources", "Integrations", "Local Chat", "Users"] },
+  { id: "bd", label: "BD", description: "Upwork reports, applications, proposals and writing settings only.", sections: ["Upwork BD", "Workspace"] },
   { id: "hr", label: "HR", description: "Employee directory and attendance only.", sections: ["Employees", "Attendance"] },
   { id: "social", label: "Social media", description: "Read the shared content calendars and scheduled posts only.", sections: ["Calendar"] },
 ] as const;
@@ -32,7 +32,7 @@ export function routeAllowed(role: UserRole, pathname: string, method: string) {
   if (pathname === "/api/calendar/sources") return role === "admin";
   if (pathname === "/") return hasPermission(role, "overview");
   if (pathname === "/people/employees" || pathname === "/people/attendance") return hasPermission(role, "people");
-  if (pathname === "/bd/upwork") return hasPermission(role, "upwork");
+  if (pathname === "/bd/upwork" || pathname === "/bd/workspace") return hasPermission(role, "upwork");
   if (pathname === "/data-sources") return hasPermission(role, "sources");
   if (pathname === "/integrations") return hasPermission(role, "integrations");
   if (pathname === "/chat" || pathname.startsWith("/api/chat/")) {

@@ -31,7 +31,7 @@ function request(role?: UserRole, method = "GET", body?: unknown, sources = fals
 test("Social media can read/refresh Calendar and use its own account, but cannot read Sheets or manage calendars/users", async () => {
   assert.equal(roleHome("social"), "/calendar"); assert.deepEqual(rolePermissions("social"), ["calendar"]);
   for (const route of ["/calendar", "/api/calendar", "/account", "/api/account", "/api/account/password", "/api/auth/session"]) assert.equal(routeAllowed("social", route, "GET"), true, route);
-  for (const route of ["/", "/api/dashboard", "/people/employees", "/bd/upwork", "/users", "/api/users", "/integrations", "/api/calendar/sources"]) assert.equal(routeAllowed("social", route, "GET"), false, route);
+  for (const route of ["/", "/api/dashboard", "/people/employees", "/bd/upwork", "/bd/workspace", "/users", "/api/users", "/integrations", "/api/calendar/sources"]) assert.equal(routeAllowed("social", route, "GET"), false, route);
   for (const role of ["admin", "social"] as const) {
     const response = await GET(request(role)); assert.equal(response.status, 200); assert.equal(response.headers.get("cache-control"), "private, no-store");
     const data = await response.json(); assert.equal(data.events.length, 15); assert.equal(data.mode, "DEMO");
