@@ -18,7 +18,7 @@ The existing Next.js app, its server routes and official Codex/Claude subprocess
 From the configured local repository, use a fresh gitignored output directory:
 
 ```sh
-node scripts/prepare-vps.mjs .data/vps-export https://37.27.14.2:8443
+node scripts/prepare-vps.mjs .data/vps-export https://dashboard.aiemulsion.com
 ```
 
 This exports existing account hashes (not plaintext passwords), a new dashboard session secret, Google service-account credentials and published source mappings. It excludes model API keys, CLI authentication, GitHub OAuth, Blob settings and cached business records. It refuses to overwrite an existing export. Do not rerun it over active server configuration to rotate secrets accidentally.

@@ -7,7 +7,7 @@ This is the current operational guide. Earlier milestone reports describe histor
 - GitHub repository: https://github.com/zainabideenrehman/TE-dashboard
 - Deployment branch: `feature/integrations-apply-workflow`.
 - VPS: `ubuntu@37.27.14.2`.
-- Dashboard: https://37.27.14.2:8443 (HTTPS and dashboard login; reachable from any client IP, as explicitly authorized by the owner on 2026-12-02). The self-signed certificate still applies.
+- Dashboard: https://dashboard.aiemulsion.com (trusted HTTPS and dashboard login; reachable from any client IP, as explicitly authorized by the owner on 2026-12-02). Use this configured origin rather than the legacy self-signed IP endpoint.
 - Architecture: one Next.js container containing the UI, routes and official subscription CLIs. Vercel remains a separate deployment using the existing MCP method. This change does not deploy a second backend or change Vercel configuration.
 
 ```text
