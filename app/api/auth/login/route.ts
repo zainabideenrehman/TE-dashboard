@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authConfigured, cookieName, createSession, dashboardOrigin, sessionSeconds, validOrigin, verifyPassword } from "@/lib/auth";
+import { readUsers } from "@/lib/user-store";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 // A bounded per-instance backstop; infrastructure rate limiting is also recommended.
@@ -34,7 +35,8 @@ export async function POST(req: NextRequest) {
     const account = verifyPassword(email, password);
     if (!account) return reply("Invalid email or password.", 401);
     attempts.delete(key);
-    const response = NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+    const user = readUsers().find(user => user.email === account.email);
+    const response = NextResponse.json({ ok: true, ...(user?.requirePasswordChange ? { redirectTo: "/account?required=1" } : {}) }, { headers: { "Cache-Control": "no-store" } });
     response.cookies.set(cookieName, createSession(account), { httpOnly: true, secure: dashboardOrigin(req).startsWith("https://") || !!process.env.VERCEL, sameSite: "strict", path: "/", maxAge: sessionSeconds });
     return response;
   } catch { return reply("Invalid request.", 400); }

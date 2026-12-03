@@ -131,7 +131,7 @@ async function main() {
         spreadsheetId: "synthetic-agency-demo",
       }),
     });
-    assert.equal(denied.status, 400);
+    assert.equal(denied.status, 403);
     const original = registry.sources.find((s) => s.dataType === "employees")!;
     await call({ action: "remove", sourceId: original.sourceId });
     await call({

@@ -1,4 +1,5 @@
 import type { Registry } from "./domain";
+import type { WorkspaceAccess } from "./user-roles";
 
 export const dashboardRefreshMs = 24 * 60 * 60 * 1000;
 
@@ -14,6 +15,7 @@ export type DashboardSnapshot = Registry & {
   reviewOnly?: boolean;
   configurationReadOnly?: boolean;
   sessionExpiresAt?: number;
+  access?: WorkspaceAccess;
   cache?: DashboardCacheInfo;
 };
 

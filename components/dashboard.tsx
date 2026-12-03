@@ -1,7 +1,8 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Users,
@@ -17,6 +18,7 @@ import {
   LogOut,
   ChevronRight,
   RefreshCw,
+  UserCog,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { UpworkAnalytics } from "./upwork-analytics";
@@ -34,7 +36,14 @@ import { structureDiff } from "@/lib/parser";
 import { Integrations } from "./integrations";
 import styles from "./dashboard.module.css";
 import { ChatWorkspace } from "./chat-workspace";
-type Page = "Overview" | "Employees" | "Attendance" | "Data Sources" | "Upwork BD" | "Integrations" | "Local Chat";
+import { UserManagement } from "./user-management";
+import { AccountSettings, UserAvatar, userRoleLabel } from "./account-settings";
+import { useWorkspaceAccess } from "./use-workspace-access";
+import { WorkspaceOverview } from "./workspace-overview";
+import type { Permission } from "@/lib/user-roles";
+import { ContentCalendar } from "./content-calendar";
+type Page = "Overview" | "Employees" | "Attendance" | "Data Sources" | "Upwork BD" | "Integrations" | "Local Chat" | "Users" | "Account" | "Calendar";
+const pagePermissions: Partial<Record<Page, Permission>> = { Overview: "overview", Employees: "people", Attendance: "people", "Data Sources": "sources", "Upwork BD": "upwork", Integrations: "integrations", "Local Chat": "chat", Users: "users", Calendar: "calendar" };
 async function request(payload?: unknown) {
   const response = await fetch(
     "/api/dashboard",
@@ -73,7 +82,17 @@ export function Dashboard({
     [tabs, setTabs] = useState<{ id: number; name: string }[]>([]),
     [checked, setChecked] = useState<number[]>([]),
     [kind, setKind] = useState("employees");
-  const { data, loading, refreshing, error: loadError, reload: load, refresh: refreshSources } = useDashboardData();
+  const router = useRouter();
+  const { access, loading: accessLoading, error: accessError } = useWorkspaceAccess();
+  const accountPage = page === "Users" || page === "Account" || page === "Calendar";
+  const allowed = !!access && (!pagePermissions[page] || access.permissions.includes(pagePermissions[page]!)) && (!access.user?.requirePasswordChange || page === "Account");
+  const needsSources = !accountPage && page !== "Local Chat";
+  const { data, loading, refreshing, error: loadError, reload: load, refresh: refreshSources } = useDashboardData(needsSources && allowed);
+  useEffect(() => {
+    if (!access) return;
+    if (access.user?.requirePasswordChange && page !== "Account") router.replace("/account?required=1");
+    else if (!allowed) router.replace(access.home);
+  }, [access, allowed, page, router]);
   const busy = acting || refreshing || loading;
   async function act(payload: Record<string, unknown>) {
     setBusy(true);
@@ -146,6 +165,7 @@ export function Dashboard({
       return undefined;
     }
   }
+  if (!allowed) return <main className="mx-auto max-w-lg p-8" aria-busy={accessLoading}><h1>TechEmulsion</h1><p role="status" className="muted mt-4">{accessError || (accessLoading ? "Verifying workspace access…" : "Opening your workspace…")}</p>{accessError && <Link href="/login" className="mt-5 inline-block underline">Sign in</Link>}</main>;
   return (
     <div className={styles.shell}>
       <a className={styles.skip} href="#workspace-main">Skip to content</a>
@@ -172,11 +192,13 @@ export function Dashboard({
               { name: "Employees", icon: Users },
               { name: "Attendance", icon: CalendarDays },
               { name: "Upwork BD", icon: BarChart3 },
+              { name: "Calendar", icon: CalendarDays },
               { name: "Data Sources", icon: Database },
               { name: "Integrations", icon: Layers },
               { name: "Local Chat", icon: MessageSquare },
+              { name: "Users", icon: UserCog },
             ] as const
-          ).filter(({ name }) => !data.reviewOnly || (name !== "Data Sources" && name !== "Upwork BD")).map(({ name, icon: Icon }) => (
+          ).filter(({ name }) => access.permissions.includes(pagePermissions[name]!) && !access.user?.requirePasswordChange && (!data.reviewOnly || (name !== "Data Sources" && name !== "Upwork BD"))).map(({ name, icon: Icon }) => (
             <Link
               key={name}
               href={
@@ -188,6 +210,7 @@ export function Dashboard({
                       ? "/integrations"
                       : name === "Local Chat"
                         ? "/chat"
+                      : name === "Users" ? "/users" : name === "Calendar" ? "/calendar"
                       : `/people/${name.toLowerCase()}`
               }
               aria-current={page === name ? "page" : undefined}
@@ -203,6 +226,10 @@ export function Dashboard({
           ))}
         </nav>
         <div className={styles.sidebarBottom}>
+          <Link href="/account" aria-current={page === "Account" ? "page" : undefined} className={styles.accountLink}>
+            {access.user ? <UserAvatar user={access.user} /> : <UserCog size={22} />}
+            <span><strong>{access.user?.name || "Local workspace"}</strong><small>{access.user ? userRoleLabel(access.role) : "Development access"}</small><small>Account settings</small></span>
+          </Link>
           <div className={styles.sourceNote}><ShieldCheck size={17} /><div><strong>Your data, connected</strong>Source Sheets stay read-only. Drafts stay in your workspace.</div></div>
           <form action="/api/auth/logout" method="post"><button className={styles.signOut}><LogOut size={16} />Sign out</button></form>
         </div>
@@ -212,18 +239,18 @@ export function Dashboard({
           <div className={styles.breadcrumb}><span>Workspace</span><ChevronRight size={13} /><strong>{page === "Employees" || page === "Attendance" ? "People / " : ""}{page}</strong></div>
           <div className={styles.topActions}>
           {page === "Upwork BD" && <button className={styles.refresh} disabled={busy} onClick={() => void refreshSources()}><RefreshCw size={14} />{refreshing ? "Refreshing…" : "Refresh data"}</button>}
-          <span className="badge">
+          {needsSources && <span className="badge">
             {loading ? "Loading sources…" : <>{data.reviewOnly ? "HR review ? " : ""}{data.mode === "GOOGLE" ? "Google Sheets" : "Synthetic demo data"}</>}
-          </span>
+          </span>}
           </div>
         </header>
         <div className={styles.content}>
-          {page !== "Upwork BD" && page !== "Local Chat" && <div className="flex flex-wrap items-start justify-between gap-4 mb-7">
+          {page !== "Upwork BD" && page !== "Local Chat" && !accountPage && <div className="flex flex-wrap items-start justify-between gap-4 mb-7">
             <div>
               <h1 className="tracking-tight">{page === "Overview" ? "Your agency, at a glance" : page}</h1>
               <p className="muted mt-2">
                 {page === "Overview"
-                  ? "A shared view of your people, attendance, and connected sources."
+                  ? "Your active team, recent BD activity, and workspace access."
                   : page === "Data Sources"
                     ? "Connect, inspect, and approve your spreadsheet mappings."
                     : page === "Integrations"
@@ -239,7 +266,7 @@ export function Dashboard({
               {refreshing ? "Refreshing Sheets…" : "Refresh source data"} <ArrowUpRight size={14} className="ml-2" />
             </Button>
           </div>}
-          {!loading && data.mode === "DEMO" && (
+          {needsSources && !loading && data.mode === "DEMO" && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 mb-6">
               SYNTHETIC DEMO · All names and attendance are fictional. The
               directory and calendar are preloaded. Try inspecting, previewing,
@@ -247,8 +274,8 @@ export function Dashboard({
               mappings only.
             </div>
           )}
-          {!loading && data.cache && <details className={styles.cache}><summary><span className={styles.cacheDot} />{refreshing ? "Refreshing sources in the background" : "Saved source data"}{data.cache.oldestRefresh ? ` · ${new Date(data.cache.oldestRefresh).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}{data.cache.sourceErrors > 0 && <b> · {data.cache.sourceErrors} source alerts</b>}</summary><p>{data.cache.oldestRefresh ? `Oldest source refresh: ${new Date(data.cache.oldestRefresh).toLocaleString()}. ` : "Waiting for the first successful source refresh. "}Tabs reuse saved data. Use Refresh data for newer Sheet changes; last-good data stays available if a source fails. {data.cache.sourceErrors > 0 && <a href="/data-sources" className="underline">Review source alerts</a>}</p></details>}
-          {(error || loadError) && (
+          {needsSources && !loading && data.cache && <details className={styles.cache}><summary><span className={styles.cacheDot} />{refreshing ? "Refreshing sources in the background" : "Saved source data"}{data.cache.oldestRefresh ? ` · ${new Date(data.cache.oldestRefresh).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}{data.cache.sourceErrors > 0 && <b> · {data.cache.sourceErrors} source alerts</b>}</summary><p>{data.cache.oldestRefresh ? `Oldest source refresh: ${new Date(data.cache.oldestRefresh).toLocaleString()}. ` : "Waiting for the first successful source refresh. "}Tabs reuse saved data. Use Refresh data for newer Sheet changes; last-good data stays available if a source fails. {data.cache.sourceErrors > 0 && access.permissions.includes("sources") && <a href="/data-sources" className="underline">Review source alerts</a>}</p></details>}
+          {(error || (needsSources && loadError)) && (
             <div
               role="alert"
               className="bg-red-50 text-red-800 p-4 rounded-lg mb-5"
@@ -261,100 +288,15 @@ export function Dashboard({
             <UpworkAnalytics sources={data.sources} />
           </>}
           {page === "Local Chat" && <ChatWorkspace />}
-          {loading ? page === "Upwork BD" ? null : (
+          {page === "Users" && <UserManagement />}
+          {page === "Account" && <AccountSettings />}
+          {page === "Calendar" && <ContentCalendar canManage={access.role === "admin"} />}
+          {needsSources && loading ? page === "Upwork BD" ? null : (
             <p role="status">Loading workspace…</p>
           ) : (
             <>
               {page === "Integrations" && !data.reviewOnly && <Integrations sources={data.sources} mode="settings" />}
-              {page === "Overview" && (
-                <>
-                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5 mb-7">
-                    {[
-                      ["People in directory", people.length],
-                      [
-                        "Left employees",
-                        people.filter((p) => p.employmentStatus === "Left")
-                          .length,
-                      ],
-                      ["Departments", departments.length],
-                      ["Attendance records", records.length],
-                      ["Connected sources", data.sources.length],
-                    ].map(([label, value]) => (
-                      <div className="panel" key={label}>
-                        <p className="muted">{label}</p>
-                        <p className="text-4xl font-semibold my-4">{value}</p>
-                        <span className="text-xs text-teal-700">
-                          Published source data
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="grid xl:grid-cols-[1.4fr_1fr] gap-6">
-                    <section className="panel">
-                      <h2>People by department</h2>
-                      <p className="muted mt-1 mb-7">
-                        Your current team distribution
-                      </p>
-                      {departments.length ? (
-                        departments.map((d) => (
-                          <div className="mb-5" key={d}>
-                            <div className="flex justify-between text-sm mb-2">
-                              <span>{d}</span>
-                              <span>
-                                {
-                                  people.filter((p) => p.departmentId === d)
-                                    .length
-                                }
-                              </span>
-                            </div>
-                            <div className="h-2 bg-slate-100 rounded">
-                              <div
-                                className="h-2 rounded bg-teal-600"
-                                style={{
-                                  width: `${(people.filter((p) => p.departmentId === d).length / people.length) * 100}%`,
-                                }}
-                              />
-                            </div>
-                          </div>
-                        ))
-                      ) : (
-                        <p className="muted">
-                          Publish and refresh an employee source to see your
-                          team.
-                        </p>
-                      )}
-                    </section>
-                    <section className="panel">
-                      <h2>Source health</h2>
-                      <p className="muted mt-1 mb-5">
-                        Refreshes use a 60-second server cache.
-                      </p>
-                      {data.sources.map((s) => (
-                        <div
-                          className="border-b py-4 flex justify-between gap-3"
-                          key={s.sourceId}
-                        >
-                          <span className="text-sm">
-                            {s.displayName}
-                            <small className="block text-slate-400 mt-1">
-                              {s.lastRefresh
-                                ? new Date(s.lastRefresh).toLocaleString()
-                                : "Not refreshed"}
-                            </small>
-                          </span>
-                          <span className="text-xs text-teal-700">
-                            {s.error
-                              ? "Needs attention"
-                              : s.data
-                                ? "Ready"
-                                : "Setup needed"}
-                          </span>
-                        </div>
-                      ))}
-                    </section>
-                  </div>
-                </>
-              )}
+              {page === "Overview" && <WorkspaceOverview sources={data.sources} />}
               {page === "Attendance" && <AttendanceSummary people={filtered} sources={data.sources} year={Number(displayedMonth.slice(0, 4))} />}
               {(page === "Employees" || page === "Attendance") && (
                 <section className="panel">
@@ -1078,10 +1020,10 @@ export function Dashboard({
           )}
           <footer className="text-xs text-slate-400 mt-10">
             Agency Command Center ·{" "}
-            {loading ? "Loading connected sources…" : data.mode === "GOOGLE"
+            {!needsSources ? "Private workspace" : loading ? "Loading connected sources…" : data.mode === "GOOGLE"
               ? "Google Sheets read-only"
               : "Synthetic demo workspace"}{" "}
-            · Local registry
+            · Source Sheets stay read-only
           </footer>
         </div>
       </main>

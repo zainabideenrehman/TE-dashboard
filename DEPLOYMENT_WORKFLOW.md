@@ -75,7 +75,7 @@ Runtime state and local secret folders are gitignored and excluded from Docker b
 
 The tracked updater is [update.sh](deploy/vps/update.sh). The app image is tagged `te-dashboard:git-<full-commit>` and embeds that revision in its OCI label and `APP_REVISION`. The authenticated `/api/internal/deployment` endpoint exposes only revision/drain/activity counts, not environment values or job content.
 
-The deployer runs the source safety scanner against the Git-only release before building. The live container stays up during the candidate build. Before replacement, a private drain marker temporarily returns `503` with `Retry-After` for new authenticated API writes (except sign-in/out) and prevents new CLI processes. Existing proposal batches, revisions and chat processes are counted. If any writer remains active, the check removes the marker and defers deployment; it does not cancel the writer. Reads remain available. There is a short normal restart window when an idle app is replaced; this is not zero-downtime hosting. An exclusive subsequent check clears a stale drain marker left by a killed updater, including on an unchanged-commit check.
+The deployer runs the source safety scanner against the Git-only release before building. The live container stays up during the candidate build. Before replacement, a private drain marker temporarily returns `503` with `Retry-After` for new authenticated API writes (except sign-in/out) and prevents new CLI processes. Existing proposal batches, revisions and chat processes are counted. Drain probes run `docker exec te-dashboard-dashboard-1 node scripts/deployment-check.mjs --drained` using the running image's own script/authentication implementation, both before and after replacement. Candidate source is not piped into the old image: its helper imports and session contract may differ. If any writer remains active, the check removes the marker and defers deployment; it does not cancel the writer. Reads remain available. There is a short normal restart window when an idle app is replaced; this is not zero-downtime hosting. An exclusive subsequent check clears a stale drain marker left by a killed updater, including on an unchanged-commit check.
 
 An authenticated post-start smoke check verifies login guards, saved-routine reads, SQLite, CLI readiness and source reads. A failing candidate restores only the previous dashboard image. The successful-release pointer/commit is not advanced on failure. A failed SHA is not automatically rebuilt repeatedly: push a fix or inspect the cause and explicitly retry. Existing releases and rollback images are retained; automatic pruning and off-server backups are **not configured**. Monitor disk space and plan secure backups separately.
 
@@ -96,14 +96,14 @@ If a test/build/smoke failure needs a deliberate retry after investigation:
 bash /home/ubuntu/te-dashboard/repository/deploy/vps/update.sh --retry
 ```
 
-The file lock prevents manual and scheduled deployment overlap. A corrected new commit is picked up automatically. In an emergency, an operator can stop just `te-dashboard-update.timer`; this does not stop the dashboard. Re-enable it after resolving the issue. The one-time `--allow-legacy` option exists only to migrate the old snapshot, which predates drain reporting; never use it for normal updates.
+The file lock prevents manual and scheduled deployment overlap. A corrected new commit is picked up automatically. In an emergency, an operator can stop just `te-dashboard-update.timer`; this does not stop the dashboard. Re-enable it after resolving the issue. Every supported running image already includes its own deployment-check script. The old one-time `--allow-legacy` migration is no longer supported for prehistoric images without that script; it cannot supply missing code to a running image.
 
 ## One-time timer installation
 
 The repository must already be a clean checkout of the feature branch and the existing private state, proxy, Docker setup and current release must be present. Initial provisioning is documented in [the VPS setup guide](deploy/vps/README.md). Once the reviewed deployment commit is pushed and pulled, run on the VPS:
 
 ```sh
-bash /home/ubuntu/te-dashboard/repository/deploy/vps/update.sh --allow-legacy
+bash /home/ubuntu/te-dashboard/repository/deploy/vps/update.sh
 sudo install -m 644 /home/ubuntu/te-dashboard/repository/deploy/vps/te-dashboard-update.service /etc/systemd/system/te-dashboard-update.service
 sudo install -m 644 /home/ubuntu/te-dashboard/repository/deploy/vps/te-dashboard-update.timer /etc/systemd/system/te-dashboard-update.timer
 sudo systemctl daemon-reload
@@ -115,3 +115,5 @@ Only these two dashboard-specific units are installed. Code updates to `update.s
 ## Next stage
 
 The project/case-study/demo catalog is now a supported source type. See [catalog setup and evidence selection](PROJECT_CATALOG.md) and [dashboard-managed writing settings and job conversations](WRITING_WORKSPACE.md). Code deployment and explicit source registration remain separate actions: a Git update never replaces private registry state. Source business records remain in Sheets; proposals, their revisions, writing settings and conversation messages remain private VPS state, not Git history. Writing configuration is stored at the root of the existing persistent proposals mount; it needs no new volume or infrastructure change.
+
+For dashboard roles, one-time password handoff, personal profiles/photos and persistent account recovery limitations, see [User management](USER_MANAGEMENT.md). Managed users and versioned photos use the existing private data mount; code deployment does not overwrite them. The smoke scripts use current managed hashes/session revisions rather than stale bootstrap hashes. Vercel/Cloud Run account management stays read-only until a durable store exists; automatic/off-server backups remain unconfigured.

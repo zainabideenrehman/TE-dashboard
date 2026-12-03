@@ -1,41 +1,15 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import type { NextRequest } from "next/server";
+import { bootstrapConfiguration, type Account } from "./auth-bootstrap";
+import { loginEligible, publicUser, readUsers, type ManagedUser } from "./user-store";
+import { passwordChangeRoute, roleHome, rolePermissions, routeAllowed, type WorkspaceAccess } from "./user-roles";
 
 export const cookieName = "agency_session";
 export const sessionSeconds = 8 * 60 * 60;
-type Account = { email: string; salt: string; hash: string };
-
-function accountList(value: unknown): Account[] {
-  if (!Array.isArray(value) || !value.length || value.length > 20) return [];
-  if (!value.every(account => account && typeof account === "object" && typeof account.email === "string" && /^[a-f0-9]{32}$/.test(account.salt) && /^[a-f0-9]{128}$/.test(account.hash))) return [];
-  // Never expose the handoff file's plaintext password field to callers.
-  return value.map(({ email, salt, hash }) => ({ email, salt, hash }));
-}
-
 function configuration(): { accounts: Account[]; secret?: string } {
-  const environmentUsers = process.env.DASHBOARD_USERS_JSON;
-  const environmentSecret = process.env.DASHBOARD_SESSION_SECRET;
-  // An explicit environment account list always wins, including [] or invalid
-  // configuration. Hosted deployments must never read the local handoff file.
-  if (process.env.VERCEL || environmentUsers?.trim()) {
-    try {
-      return { accounts: accountList(JSON.parse(environmentUsers || "[]")), secret: environmentSecret };
-    } catch {
-      return { accounts: [], secret: environmentSecret };
-    }
-  }
-
-  try {
-    const local = JSON.parse(readFileSync(path.join(process.cwd(), ".data", "dashboard-accounts.json"), "utf8"));
-    return {
-      accounts: accountList(local.accounts),
-      secret: environmentSecret || (typeof local.secret === "string" ? local.secret : undefined),
-    };
-  } catch {
-    return { accounts: [], secret: environmentSecret };
-  }
+  const secret = bootstrapConfiguration().secret;
+  try { return { accounts: readUsers().filter(loginEligible).map(({ email, salt, hash }) => ({ email, salt, hash })), secret }; }
+  catch { return { accounts: [], secret }; }
 }
 
 export function accounts(): Account[] {
@@ -55,9 +29,13 @@ function signature(value: string) {
   if (!secret || secret.length < 32) throw Error("Login is not configured.");
   return createHmac("sha256", secret).update(value).digest("base64url");
 }
+function accountRevision(account: Account) {
+  const user = readUsers().find(user => user.email === account.email);
+  return signature(user?.sessionVersion ? `${account.hash}:${user.sessionVersion}` : account.hash);
+}
 export function createSession(account: Account) {
   if (!authConfigured()) throw Error("Login is not configured.");
-  const body = Buffer.from(JSON.stringify({ email: account.email, revision: signature(account.hash), exp: Date.now() + sessionSeconds * 1000, nonce: randomBytes(16).toString("hex") })).toString("base64url");
+  const body = Buffer.from(JSON.stringify({ email: account.email, revision: accountRevision(account), exp: Date.now() + sessionSeconds * 1000, nonce: randomBytes(16).toString("hex") })).toString("base64url");
   return body + "." + signature(body);
 }
 export function sessionEmail(token?: string): string | undefined {
@@ -70,12 +48,26 @@ export function sessionEmail(token?: string): string | undefined {
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return;
     const value = JSON.parse(Buffer.from(parts[0], "base64url").toString());
     const account = accounts().find(a => a.email === value.email);
-    if (!account || value.revision !== signature(account.hash) || !Number.isFinite(value.exp) || value.exp <= Date.now() || value.exp > Date.now() + sessionSeconds * 1000) return;
+    if (!account || value.revision !== accountRevision(account) || !Number.isFinite(value.exp) || value.exp <= Date.now() || value.exp > Date.now() + sessionSeconds * 1000) return;
     return account.email;
   } catch { return; }
 }
 export function authorized(req: NextRequest) {
-  return !authRequired() || !!sessionEmail(req.cookies.get(cookieName)?.value);
+  const access = requestAccess(req);
+  if (!access) return false;
+  if (access.user?.requirePasswordChange && !passwordChangeRoute(req.nextUrl.pathname, req.method)) return false;
+  return routeAllowed(access.role, req.nextUrl.pathname, req.method);
+}
+export function authenticated(req: NextRequest) { return !authRequired() || !!sessionEmail(req.cookies.get(cookieName)?.value); }
+export function signedInUser(req: NextRequest): ManagedUser | undefined {
+  const email = sessionEmail(req.cookies.get(cookieName)?.value);
+  if (!email) return;
+  try { return readUsers().find(user => user.email === email && loginEligible(user)); } catch { return; }
+}
+export function requestAccess(req: NextRequest): WorkspaceAccess | undefined {
+  const user = signedInUser(req);
+  if (user) return { user: publicUser(user), role: user.role, permissions: rolePermissions(user.role), home: roleHome(user.role), localDevelopment: false };
+  if (!authRequired()) return { user: null, role: "admin", permissions: rolePermissions("admin"), home: "/", localDevelopment: true };
 }
 // Public expiry metadata only; the signed cookie itself never leaves the
 // server. This prevents an in-memory UI snapshot outliving its login session.

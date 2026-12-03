@@ -81,7 +81,10 @@ printf '%s\n' "$commit" > "$marker"
 draining=true
 check_args=(--drained)
 if "$legacy"; then check_args+=(--allow-legacy); fi
-if docker exec -i "$container" node --input-type=module - "${check_args[@]}" < "$release/scripts/deployment-check.mjs"; then
+# Probe with the running image's own authentication implementation. In
+# particular, managed password/role revisions must not be signed with an
+# obsolete bootstrap hash or a candidate helper absent from the old image.
+if docker exec "$container" node scripts/deployment-check.mjs "${check_args[@]}"; then
   :
 else
   status=$?
@@ -100,7 +103,7 @@ if printf '%s\n' "$process_list" | tail -n +2 | grep -Eiq 'codex|claude'; then
 fi
 switched=true
 compose up -d --no-build --no-deps --wait --wait-timeout 180 dashboard
-docker exec -i "$container" node --input-type=module - --drained < "$release/scripts/deployment-check.mjs"
+docker exec "$container" node scripts/deployment-check.mjs --drained
 docker exec "$container" node scripts/vps-smoke.mjs
 [[ "$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container")" = "$commit" ]] || { echo "Running image revision mismatch." >&2; exit 1; }
 ln -sfnT "$release" "$root/current"

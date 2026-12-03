@@ -1,5 +1,14 @@
-import { createHmac, randomBytes } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { dashboardSessionCookie } from "./dashboard-session.mjs";
 import { loopbackCheck } from "./loopback-check.mjs";
+
+function publicFields(value, fields, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(key => !fields.includes(key))) throw Error(`${label} did not return the expected public fields.`);
+}
+function publicUser(user) {
+  publicFields(user, ["id", "email", "name", "role", "active", "requirePasswordChange", "avatarVersion", "createdAt", "updatedAt", "version"], "Account read");
+  if (typeof user.id !== "string" || !/^[a-zA-Z0-9-]{1,80}$/.test(user.id) || typeof user.email !== "string" || typeof user.name !== "string" || !["admin", "bd", "hr", "social"].includes(user.role) || typeof user.active !== "boolean" || typeof user.requirePasswordChange !== "boolean" || typeof user.createdAt !== "string" || typeof user.updatedAt !== "string" || !Number.isSafeInteger(user.version) || user.version < 1 || (user.avatarVersion !== undefined && (typeof user.avatarVersion !== "string" || !/^[a-f0-9]{32}$/.test(user.avatarVersion)))) throw Error("Account read did not return a valid public profile.");
+}
 
 // Run inside this app's container. Use a short-lived dashboard session only in
 // memory; no password, cookie, Google credential or CLI auth token is printed.
@@ -7,20 +16,59 @@ try {
   const base = new URL(process.argv[2] || "http://127.0.0.1:3000");
   if (!['127.0.0.1', 'localhost'].includes(base.hostname)) throw Error("Smoke checks must target loopback.");
   const origin = new URL(process.env.DASHBOARD_ORIGIN);
-  const [account] = JSON.parse(process.env.DASHBOARD_USERS_JSON);
-  const secret = process.env.DASHBOARD_SESSION_SECRET;
-  if (origin.protocol !== "https:" || !account?.hash || !secret || secret.length < 32) throw Error("Runtime authentication is not configured.");
-  const sign = value => createHmac("sha256", secret).update(value).digest("base64url");
-  const body = Buffer.from(JSON.stringify({ email: account.email, revision: sign(account.hash), exp: Date.now() + 5 * 60_000, nonce: randomBytes(16).toString("hex") })).toString("base64url");
-  const cookie = `agency_session=${body}.${sign(body)}`;
+  if (origin.protocol !== "https:") throw Error("Runtime HTTPS origin is not configured.");
+  const cookie = dashboardSessionCookie();
   const checks = [];
   async function check(route, expected, authenticated = false, method = "GET", payload) {
-    const response = await loopbackCheck(base, route, { method, headers: { host: origin.host, origin: origin.origin, ...(authenticated ? { cookie } : {}), ...(method === "POST" ? { "content-type": "application/json" } : {}) }, ...(method === "POST" ? { body: JSON.stringify(payload || { jsonrpc: "2.0", id: 1, method: "tools/list" }) } : {}) });
+    const hasBody = !["GET", "HEAD"].includes(method);
+    const response = await loopbackCheck(base, route, { method, headers: { host: origin.host, origin: origin.origin, ...(authenticated ? { cookie } : {}), ...(hasBody ? { "content-type": "application/json" } : {}) }, ...(hasBody ? { body: JSON.stringify(payload ?? { jsonrpc: "2.0", id: 1, method: "tools/list" }) } : {}) });
     if (response.status !== expected) throw Error(`${route} returned ${response.status}; expected ${expected}.`);
-    checks.push({ route, status: response.status, authenticated });
+    checks.push({ route, method, status: response.status, authenticated });
     return response;
   }
   await check("/login", 200);
+  const calendarRoute = `/api/calendar?${new URLSearchParams({ month: new Date().toISOString().slice(0, 7), timeZone: "UTC" })}`;
+  for (const route of ["/api/auth/session", "/api/users", "/api/account", calendarRoute]) await check(route, 401);
+  await check("/api/calendar/sources", 401, false, "POST", {});
+  // Deliberately invalid bodies and a nonexistent synthetic ID. Never send an
+  // authenticated account write, password attempt or upload to live accounts.
+  await check("/api/users", 401, false, "POST", {});
+  await check("/api/account", 401, false, "PATCH", {});
+  await check("/api/account/password", 401, false, "POST", {});
+  const absentUser = `/api/users/smoke-${randomUUID()}`;
+  await check(absentUser, 401, false, "PATCH", {});
+  await check(absentUser, 401, false, "DELETE", {});
+  await check(`${absentUser}/reset-password`, 401, false, "POST", {});
+  for (const method of ["GET", "POST", "DELETE"]) await check(`${absentUser}/avatar`, 401, false, method, {});
+  async function accountRead(route) {
+    const response = await check(route, 200, true);
+    try { return await response.json(); }
+    catch { throw Error(`${route} returned an unreadable public response.`); }
+  }
+  const session = await accountRead("/api/auth/session");
+  publicFields(session, ["access"], "Session read");
+  publicFields(session.access, ["user", "role", "permissions", "home", "localDevelopment"], "Session access");
+  publicUser(session.access.user);
+  const access = session.access;
+  const adminPermissions = ["overview", "people", "upwork", "sources", "integrations", "chat", "users", "calendar"];
+  if (access.role !== "admin" || access.user.role !== "admin" || !access.user.active || access.user.requirePasswordChange || access.localDevelopment !== false || access.home !== "/" || !Array.isArray(access.permissions) || JSON.stringify([...access.permissions].sort()) !== JSON.stringify(adminPermissions.sort())) throw Error("Smoke session did not resolve to a ready signed-in administrator.");
+  const account = await accountRead("/api/account");
+  publicFields(account, ["user", "readOnly", "localDevelopment"], "Self-account read");
+  publicUser(account.user);
+  if (account.user.id !== access.user.id || typeof account.readOnly !== "boolean" || account.localDevelopment !== false) throw Error("Self-account read did not match the signed-in administrator.");
+  const users = await accountRead("/api/users");
+  publicFields(users, ["users", "currentUserId", "roles", "readOnly"], "User directory read");
+  if (!Array.isArray(users.users) || !users.users.length || users.users.length > 200 || !Array.isArray(users.roles) || users.roles.length !== 4 || typeof users.readOnly !== "boolean" || users.readOnly !== account.readOnly || users.currentUserId !== access.user.id) throw Error("User directory metadata is invalid.");
+  users.users.forEach(publicUser);
+  const calendar = await (await check(calendarRoute, 200, true)).json();
+  if (!["DEMO", "GOOGLE"].includes(calendar.mode) || !Array.isArray(calendar.events) || !Array.isArray(calendar.sources) || calendar.sources.some(source => source.error)) throw Error("Calendar read failed or reported a source error.");
+  for (const role of users.roles) {
+    publicFields(role, ["id", "label", "description", "sections"], "Role definition");
+    if (!["admin", "bd", "hr", "social"].includes(role.id) || typeof role.label !== "string" || typeof role.description !== "string" || !Array.isArray(role.sections) || role.sections.some(section => typeof section !== "string")) throw Error("Role definition is invalid.");
+  }
+  if (new Set(users.roles.map(role => role.id)).size !== 3 || !users.users.some(user => user.id === access.user.id && user.active && user.role === "admin" && !user.requirePasswordChange)) throw Error("The user directory is missing the signed-in administrator or supported roles.");
+  await check("/account", 200, true);
+  await check("/users", 200, true);
   await check("/api/dashboard", 401);
   await check("/api/chat/status", 401);
   await check("/api/integrations/routines", 401);

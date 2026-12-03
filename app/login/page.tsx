@@ -30,7 +30,7 @@ export default function LoginPage() {
       if (!response.ok) {
         throw new Error(typeof result?.error === "string" ? result.error : "Unable to sign in. Please try again.");
       }
-      window.location.replace("/");
+      window.location.replace(result?.redirectTo === "/account?required=1" ? result.redirectTo : "/");
     } catch (err) {
       setError(controller.signal.aborted
         ? "That took a little too long. Please try again."

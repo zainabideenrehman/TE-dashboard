@@ -36,6 +36,7 @@ if (name === 'docker') {
   }
   if (args[0] === 'exec') {
     if (args.includes('scripts/vps-smoke.mjs')) { event('smoke'); process.exit(process.env.FAKE_SMOKE_FAIL ? 1 : 0); }
+    if (!args.includes('scripts/deployment-check.mjs') || args.includes('--input-type=module')) process.exit(1);
     event('drain-check'); process.exit(process.env.FAKE_BUSY ? 75 : 0);
   }
   process.exit(0);

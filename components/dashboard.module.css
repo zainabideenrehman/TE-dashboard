@@ -16,6 +16,11 @@
 .navLink[aria-current="page"] { border-color: #cde8e4; background: var(--brand-soft); color: #006c66; font-weight: 650; }
 .navLink[aria-current="page"] svg { color: var(--brand); }
 .sidebarBottom { margin-top: auto; padding-top: 24px; }
+.accountLink { display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 12px; }
+.accountLink:hover, .accountLink[aria-current="page"] { background: var(--brand-soft); border-color: #cde8e4; }
+.accountLink > span:last-child { min-width: 0; }
+.accountLink strong { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 12px; white-space: nowrap; color: var(--ink); }
+.accountLink small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
 .sourceNote { display: flex; align-items: flex-start; gap: 9px; border-top: 1px solid var(--border); padding: 19px 10px; color: var(--muted); font-size: 11px; line-height: 1.65; }
 .sourceNote svg { flex: 0 0 auto; margin-top: 2px; color: var(--brand); }
 .sourceNote strong { display: block; margin-bottom: 3px; color: var(--ink); font-size: 12px; font-weight: 550; }

@@ -1,17 +1,14 @@
 import assert from "node:assert/strict";
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import http from "node:http";
+import { dashboardSessionCookie } from "./dashboard-session.mjs";
 
 // Explicit opt-in: creates one clearly labeled synthetic job, draft and revision
 // on this dashboard only. Never writes a Sheet or submits an Upwork application.
 if (process.argv[2] !== "--generate-verification-draft") throw Error("Run with --generate-verification-draft only when a live CLI verification is authorized.");
 const origin = new URL(process.env.DASHBOARD_ORIGIN);
-const [account] = JSON.parse(process.env.DASHBOARD_USERS_JSON);
-const secret = process.env.DASHBOARD_SESSION_SECRET;
-if (origin.protocol !== "https:" || !account?.hash || !secret || secret.length < 32) throw Error("Runtime authentication is not configured.");
-const sign = value => createHmac("sha256", secret).update(value).digest("base64url");
-const token = Buffer.from(JSON.stringify({ email: account.email, revision: sign(account.hash), exp: Date.now() + 15 * 60_000, nonce: randomBytes(16).toString("hex") })).toString("base64url");
-const cookie = `agency_session=${token}.${sign(token)}`;
+if (origin.protocol !== "https:") throw Error("Runtime HTTPS origin is not configured.");
+const cookie = dashboardSessionCookie({ ttlSeconds: 15 * 60 });
 async function call(route, body) {
   // This Node version's fetch drops a supplied Host header. Use core HTTP so
   // loopback verification preserves the real proxy Host + Origin exactly.

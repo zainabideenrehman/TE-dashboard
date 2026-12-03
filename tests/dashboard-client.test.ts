@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createDashboardClient } from "../lib/dashboard-client";
 import { dashboardRefreshMs, type DashboardSnapshot } from "../lib/dashboard-snapshot";
 import { defaultMapping } from "../lib/domain";
+import { rolePermissions, type UserRole, type WorkspaceAccess } from "../lib/user-roles";
 
 function snapshot(stale = false): DashboardSnapshot {
   return {
@@ -117,4 +118,45 @@ test("HR review mode only reads the filtered snapshot and never sends write requ
   await cache.load(); await cache.checkDaily(); await cache.refresh();
   assert.equal(calls.length, 2);
   assert.ok(calls.every(init => !init.method));
+});
+
+function access(role: UserRole, id = "owner"): WorkspaceAccess {
+  return { role, permissions: rolePermissions(role), home: "/", localDevelopment: false, user: { id, name: "Test user", email: `${id}@example.com`, role, active: true, requirePasswordChange: false, createdAt: "", updatedAt: "", version: 1 } };
+}
+
+test("permission checks clear previous source data on role/account changes and fail closed on denied access", async () => {
+  let current = access("admin"), denied = false;
+  const cache = createDashboardClient(async url => url === "/api/auth/session"
+    ? response({ access: current }, denied ? 401 : 200)
+    : response({ ...snapshot(), access: current }));
+  await cache.load();
+  current = access("bd", "bd-user");
+  await cache.checkAccess();
+  assert.deepEqual(cache.getSnapshot().data.sources, []);
+  assert.equal(cache.getSnapshot().data.access?.role, "bd");
+  await cache.load();
+  assert.equal(cache.getSnapshot().data.sources.length, 1);
+  denied = true;
+  await cache.checkAccess();
+  assert.deepEqual(cache.getSnapshot().data.sources, []);
+  assert.match(cache.getSnapshot().error, /session or permissions changed/);
+});
+
+test("a late source response cannot restore a previous account's private cache after access changes", async () => {
+  let current = access("admin");
+  let finish!: (response: Response) => void, delay = false;
+  const cache = createDashboardClient(async url => {
+    if (url === "/api/auth/session") return response({ access: current });
+    if (delay) return new Promise<Response>(resolve => { finish = resolve; });
+    return response({ ...snapshot(), access: current });
+  });
+  await cache.load();
+  delay = true;
+  const oldRequest = cache.load(true);
+  current = access("hr", "hr-user");
+  await cache.checkAccess();
+  finish(response({ ...snapshot(), access: access("admin") }));
+  await oldRequest;
+  assert.deepEqual(cache.getSnapshot().data.sources, []);
+  assert.equal(cache.getSnapshot().data.access?.role, "hr");
 });

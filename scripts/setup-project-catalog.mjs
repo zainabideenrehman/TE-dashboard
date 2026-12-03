@@ -1,5 +1,5 @@
 import http from "node:http";
-import { createHmac, randomBytes } from "node:crypto";
+import { dashboardSessionCookie } from "./dashboard-session.mjs";
 
 // Run on loopback inside the dashboard's runtime environment. Uses only a
 // short-lived in-memory dashboard session; never reads official CLI auth.
@@ -14,12 +14,8 @@ try {
   const origin = process.env.NODE_ENV === "production" ? new URL(process.env.DASHBOARD_ORIGIN) : base;
   let cookie;
   if (process.env.NODE_ENV === "production") {
-    const [account] = JSON.parse(process.env.DASHBOARD_USERS_JSON || "[]");
-    const secret = process.env.DASHBOARD_SESSION_SECRET;
-    if (origin.protocol !== "https:" || !account?.hash || !secret || secret.length < 32) throw Error("Runtime dashboard authentication is not configured.");
-    const sign = text => createHmac("sha256", secret).update(text).digest("base64url");
-    const body = Buffer.from(JSON.stringify({ email: account.email, revision: sign(account.hash), exp: Date.now() + 10 * 60_000, nonce: randomBytes(16).toString("hex") })).toString("base64url");
-    cookie = `agency_session=${body}.${sign(body)}`;
+    if (origin.protocol !== "https:") throw Error("Runtime HTTPS origin is not configured.");
+    cookie = dashboardSessionCookie({ ttlSeconds: 10 * 60 });
   }
   async function call(route, payload) {
     return new Promise((resolve, reject) => {
