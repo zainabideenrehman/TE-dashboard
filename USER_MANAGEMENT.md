@@ -6,12 +6,12 @@ Dashboard accounts are separate from employee records in Google Sheets. Account 
 
 | Role | Workspace access |
 | --- | --- |
-| Admin | All sections: Overview, Employees, Attendance, Upwork BD, Workspace, Calendar, Data Sources, Integrations, Local Chat and Users. Can create, edit, disable, delete and reset other dashboard accounts and manage calendar connections. |
-| BD | **Upwork BD** for reports, applications and writing settings; **Workspace** for Apply Jobs, job briefs, proposals, answers and drafts. The CLI readiness read needed by proposals is allowed; Local Chat and general Integrations navigation are not. |
+| Admin | All sections: Overview, Employees, Attendance, Upwork BD, Calendar, Data Sources, Integrations, Local Chat and Users. Can create, edit, disable, delete and reset other dashboard accounts and manage calendar connections. |
+| BD | **Upwork BD** only, including reports, applications, Apply Jobs, proposals and writing settings. The CLI readiness read needed by proposals is allowed; Local Chat and general Integrations navigation are not. |
 | HR | People only: Employees and Attendance. |
 | Social media | Calendar only: read the connected content calendars and scheduled posts. Cannot manage connections, read Sheets, or manage other users. |
 
-Every signed-in role can use **Account** (`/account`) to view its own profile, change its display name or password, and upload or remove its own photo where storage is writable. Email and role are displayed but cannot be changed through self-service. Admins manage roles through **Users** (`/users`); existing account email addresses are not editable. Navigation and server API permissions both enforce role access; hiding a menu is not the access boundary. A temporary-password account must finish its password change before using its workspace.
+Every signed-in role can use **Account** (`/account`) to view its own profile, change its display name or password, and upload or remove its own photo where storage is writable. Email and role are displayed but cannot be changed through self-service. Admins manage roles through **Users** (`/users`); existing account email addresses are not editable. Navigation and server API permissions both enforce role access; hiding a menu is not the access boundary. Assigned tabs remain visible during temporary-password setup, but lead to Account until the password change is complete. Page and API guards continue blocking workspace data during setup.
 
 ## Create, hand off and reset access
 

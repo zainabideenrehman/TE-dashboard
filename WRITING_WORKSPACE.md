@@ -4,7 +4,7 @@
 
 ## Where to review
 
-Admin and BD users can open **Workspace** in the sidebar (`/bd/workspace`) for Apply Jobs, job briefs, proposals, answers and drafts. Existing **Upwork BD → Apply Jobs** links remain available.
+Admin and BD users open **Upwork BD → Apply Jobs** for job briefs, proposals, answers and drafts. Older `/bd/workspace` links redirect to the same Apply Jobs view; there is no separate Workspace sidebar tab.
 
 Open **Upwork BD → Writing settings**. This controls the private CLI writer on the VPS and on local development machines. The existing Vercel MCP workflow is retained unchanged; this milestone does not automatically inject these settings into a separate ChatGPT conversation through MCP.
 

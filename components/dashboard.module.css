@@ -10,6 +10,7 @@
 .mobileToggle { display: none; }
 .navHeading { margin: 4px 12px 12px; color: #73838d; font-size: 10px; font-weight: 650; letter-spacing: 1.5px; }
 .navigation { display: grid; gap: 5px; }
+.accessNote { grid-column: 1 / -1; margin: 10px 12px; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .navLink { display: flex; align-items: center; gap: 12px; min-height: 44px; border: 1px solid transparent; border-radius: 10px; padding: 10px 12px; color: #536571; font-size: 13px; font-weight: 500; transition: background .15s; }
 .navLink svg { flex: 0 0 auto; color: #788d97; }
 .navLink:hover { background: var(--subtle); color: var(--ink); }

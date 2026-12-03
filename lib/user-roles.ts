@@ -10,8 +10,8 @@ export type WorkspaceAccess = {
   home: string; localDevelopment: boolean;
 };
 export const roleDefinitions = [
-  { id: "admin", label: "Admin", description: "All workspace sections and user management.", sections: ["Overview", "Employees", "Attendance", "Upwork BD", "Workspace", "Calendar", "Data Sources", "Integrations", "Local Chat", "Users"] },
-  { id: "bd", label: "BD", description: "Upwork reports, applications, proposals and writing settings only.", sections: ["Upwork BD", "Workspace"] },
+  { id: "admin", label: "Admin", description: "All workspace sections and user management.", sections: ["Overview", "Employees", "Attendance", "Upwork BD", "Calendar", "Data Sources", "Integrations", "Local Chat", "Users"] },
+  { id: "bd", label: "BD", description: "Upwork reports, applications, proposals and writing settings only.", sections: ["Upwork BD"] },
   { id: "hr", label: "HR", description: "Employee directory and attendance only.", sections: ["Employees", "Attendance"] },
   { id: "social", label: "Social media", description: "Read the shared content calendars and scheduled posts only.", sections: ["Calendar"] },
 ] as const;

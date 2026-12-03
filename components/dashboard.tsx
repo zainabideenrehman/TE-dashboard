@@ -40,10 +40,9 @@ import { UserManagement } from "./user-management";
 import { AccountSettings, UserAvatar, userRoleLabel } from "./account-settings";
 import { useWorkspaceAccess } from "./use-workspace-access";
 import { WorkspaceOverview } from "./workspace-overview";
-import type { Permission } from "@/lib/user-roles";
+import { dashboardPageAllowed, workspaceNavigation, type DashboardPage as Page } from "@/lib/workspace-navigation";
 import { ContentCalendar } from "./content-calendar";
-type Page = "Overview" | "Employees" | "Attendance" | "Data Sources" | "Upwork BD" | "Workspace" | "Integrations" | "Local Chat" | "Users" | "Account" | "Calendar";
-const pagePermissions: Partial<Record<Page, Permission>> = { Overview: "overview", Employees: "people", Attendance: "people", "Data Sources": "sources", "Upwork BD": "upwork", Workspace: "upwork", Integrations: "integrations", "Local Chat": "chat", Users: "users", Calendar: "calendar" };
+const navigationIcons = { Overview: LayoutDashboard, Employees: Users, Attendance: CalendarDays, "Upwork BD": BarChart3, Calendar: CalendarDays, "Data Sources": Database, Integrations: Layers, "Local Chat": MessageSquare, Users: UserCog };
 async function request(payload?: unknown) {
   const response = await fetch(
     "/api/dashboard",
@@ -85,8 +84,8 @@ export function Dashboard({
   const router = useRouter();
   const { access, loading: accessLoading, error: accessError } = useWorkspaceAccess();
   const accountPage = page === "Users" || page === "Account" || page === "Calendar";
-  const upworkPage = page === "Upwork BD" || page === "Workspace";
-  const allowed = !!access && (!pagePermissions[page] || access.permissions.includes(pagePermissions[page]!)) && (!access.user?.requirePasswordChange || page === "Account");
+  const upworkPage = page === "Upwork BD";
+  const allowed = !!access && dashboardPageAllowed(access, page);
   const needsSources = !accountPage && page !== "Local Chat";
   const { data, loading, refreshing, error: loadError, reload: load, refresh: refreshSources } = useDashboardData(needsSources && allowed);
   useEffect(() => {
@@ -187,45 +186,21 @@ export function Dashboard({
           WORKSPACE
         </p>
         <nav id="workspace-navigation" aria-label="Workspace navigation" className={styles.navigation}>
-          {(
-            [
-              { name: "Overview", icon: LayoutDashboard },
-              { name: "Employees", icon: Users },
-              { name: "Attendance", icon: CalendarDays },
-              { name: "Upwork BD", icon: BarChart3 },
-              { name: "Workspace", icon: Layers },
-              { name: "Calendar", icon: CalendarDays },
-              { name: "Data Sources", icon: Database },
-              { name: "Integrations", icon: Layers },
-              { name: "Local Chat", icon: MessageSquare },
-              { name: "Users", icon: UserCog },
-            ] as const
-          ).filter(({ name }) => access.permissions.includes(pagePermissions[name]!) && !access.user?.requirePasswordChange && (!data.reviewOnly || (name !== "Data Sources" && name !== "Upwork BD" && name !== "Workspace"))).map(({ name, icon: Icon }) => (
-            <Link
-              key={name}
-              href={
-                name === "Workspace" ? "/bd/workspace" : name === "Upwork BD" ? "/bd/upwork" : name === "Overview"
-                  ? "/"
-                  : name === "Data Sources"
-                    ? "/data-sources"
-                    : name === "Integrations"
-                      ? "/integrations"
-                      : name === "Local Chat"
-                        ? "/chat"
-                      : name === "Users" ? "/users" : name === "Calendar" ? "/calendar"
-                      : `/people/${name.toLowerCase()}`
-              }
-              aria-current={page === name ? "page" : undefined}
-              className={styles.navLink}
-            >
-              <Icon size={18} />
-              {name === "Employees"
-                ? "Employees"
-                : name === "Attendance"
-                  ? "Attendance"
-                  : name}
-            </Link>
-          ))}
+          {workspaceNavigation(access, data.reviewOnly).map(({ name, href }) => {
+            const Icon = navigationIcons[name];
+            return (
+              <Link
+                key={name}
+                href={href}
+                aria-current={page === name ? "page" : undefined}
+                className={styles.navLink}
+              >
+                <Icon size={18} />
+                {name}
+              </Link>
+            );
+          })}
+          {access.user?.requirePasswordChange && <p className={styles.accessNote} role="note">Set your new password in Account to open your workspace.</p>}
         </nav>
         <div className={styles.sidebarBottom}>
           <Link href="/account" aria-current={page === "Account" ? "page" : undefined} className={styles.accountLink}>
@@ -289,7 +264,6 @@ export function Dashboard({
             {loading && <p role="status" className="mb-4 text-sm text-slate-500">Loading source jobs… Saved proposals are available while Sheets refreshes.</p>}
             <UpworkAnalytics sources={data.sources} />
           </>}
-          {page === "Workspace" && !data.reviewOnly && <Integrations sources={data.sources} mode="apply" />}
           {page === "Local Chat" && <ChatWorkspace />}
           {page === "Users" && <UserManagement />}
           {page === "Account" && <AccountSettings />}

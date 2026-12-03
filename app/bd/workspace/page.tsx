@@ -1,5 +1,5 @@
-import { Dashboard } from "@/components/dashboard";
+import { redirect } from "next/navigation";
 
 export default function WorkspacePage() {
-  return <Dashboard initialPage="Workspace" />;
+  redirect("/bd/upwork?view=apply");
 }
