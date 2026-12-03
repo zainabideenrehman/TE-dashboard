@@ -71,7 +71,7 @@ const routeMatrix: [string, string, readonly UserRole[]][] = [
   ["/people/employees", "GET", ["admin", "hr"]],
   ["/people/attendance", "GET", ["admin", "hr"]],
   ["/bd/upwork", "GET", ["admin", "bd"]],
-  ["/bd/workspace", "GET", ["admin", "bd"]],
+  ["/bd/workspace", "GET", ["admin"]],
   ["/data-sources", "GET", ["admin"]],
   ["/integrations", "GET", ["admin"]],
   ["/chat", "GET", ["admin"]],
