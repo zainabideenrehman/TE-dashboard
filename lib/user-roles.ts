@@ -32,6 +32,7 @@ export function routeAllowed(role: UserRole, pathname: string, method: string) {
   if (pathname === "/api/calendar/sources") return role === "admin";
   if (pathname === "/") return hasPermission(role, "overview");
   if (pathname === "/people/employees" || pathname === "/people/attendance") return hasPermission(role, "people");
+  if (pathname === "/api/people/media" || /^\/api\/people\/employees\/[^/]+\/media$/.test(pathname)) return hasPermission(role, "people");
   if (pathname === "/bd/upwork") return hasPermission(role, "upwork");
   if (pathname === "/data-sources") return hasPermission(role, "sources");
   if (pathname === "/integrations") return hasPermission(role, "integrations");

@@ -68,7 +68,7 @@ export function userRoleLabel(role: PublicUser["role"]): string {
 
 export function UserAvatar({ user, large = false }: { user: PublicUser; large?: boolean }) {
   const [failedUrl, setFailedUrl] = useState("");
-  const url = user.avatarVersion ? `/api/users/${encodeURIComponent(user.id)}/avatar?v=${encodeURIComponent(user.avatarVersion)}` : "";
+  const url = `/api/users/${encodeURIComponent(user.id)}/avatar?v=${encodeURIComponent(user.avatarVersion || "employee")}`;
   const initials = (user.name.trim() || user.email).split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
   return <span className={`${styles.avatar} ${large ? styles.avatarLarge : ""}`} aria-hidden="true">
     {url && failedUrl !== url

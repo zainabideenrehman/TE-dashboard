@@ -43,8 +43,10 @@ export function createReviewServer({ upstreamPort = 3000 } = {}) {
       respond(400, { error: "Invalid review path." });
       return;
     }
-    const api = url.pathname === "/api/dashboard";
-    if (!pages.has(url.pathname) && !api && !url.pathname.startsWith("/_next/static/")) {
+    const mediaSummary = url.pathname === "/api/people/media" && url.searchParams.get("sharedPdf") !== "1";
+    const mediaFile = /^\/api\/people\/employees\/[^/]+\/media$/.test(url.pathname) || (url.pathname === "/api/people/media" && url.searchParams.get("sharedPdf") === "1");
+    const api = url.pathname === "/api/dashboard" || mediaSummary;
+    if (!pages.has(url.pathname) && !api && !mediaFile && !url.pathname.startsWith("/_next/static/")) {
       respond(403, { error: "This page is not available in HR review." });
       return;
     }
@@ -63,13 +65,18 @@ export function createReviewServer({ upstreamPort = 3000 } = {}) {
         response.on("end", () => {
           if (res.headersSent) return;
           if (response.statusCode !== 200) { respond(502, { error: "The local dashboard could not load review data." }); return; }
-          try { respond(200, reviewPayload(JSON.parse(Buffer.concat(chunks).toString("utf8")))); }
+          try {
+            const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+            respond(200, mediaSummary ? { revision: body.revision, configured: body.configured, sharedPdf: body.sharedPdf, error: body.error, matches: (body.matches || []).map(row => ({ employeeId: row.employeeId, photo: typeof row.photo === "string" ? row.photo : row.photo?.status, CV: typeof row.CV === "string" ? row.CV : row.CV?.status, Performance: typeof row.Performance === "string" ? row.Performance : row.Performance?.status })) } : reviewPayload(body));
+          }
           catch { respond(502, { error: "The local dashboard returned invalid review data." }); }
         });
       } else {
         if ((response.statusCode || 500) >= 400) { response.resume(); respond(502, { error: "The local dashboard could not serve this page." }); return; }
         const responseHeaders = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY" };
         if (response.headers["content-type"]) responseHeaders["Content-Type"] = response.headers["content-type"];
+        if (mediaFile && response.headers["content-disposition"]) responseHeaders["Content-Disposition"] = response.headers["content-disposition"];
+        if (mediaFile && response.headers["content-security-policy"]) responseHeaders["Content-Security-Policy"] = response.headers["content-security-policy"];
         if (response.headers.location) {
           const target = new URL(response.headers.location, `http://127.0.0.1:${upstreamPort}`);
           if (target.hostname !== "127.0.0.1" || target.port !== String(upstreamPort)) { response.resume(); respond(502, { error: "Unexpected redirect." }); return; }

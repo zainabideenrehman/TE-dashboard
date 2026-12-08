@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { readUsers, setUserAvatar, UserError } from "@/lib/user-store";
 import { avatarMaxBytes, readAvatar, saveAvatar } from "@/lib/user-avatars";
 import { boundedBody, privateHeaders, routeUserId, userAccess, userFailure, type UserRoute } from "@/lib/user-api";
+import { employeeDirectory, readEmployeeMedia } from "@/lib/employee-media-service";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 async function user(request: NextRequest, context: UserRoute) {
@@ -13,7 +14,15 @@ async function user(request: NextRequest, context: UserRoute) {
 }
 export async function GET(request: NextRequest, context: UserRoute) {
   try {
-    const photo = await readAvatar(await user(request, context));
+    const target = await user(request, context);
+    let photo;
+    if (target.avatarVersion) photo = await readAvatar(target);
+    else {
+      const matches = (await employeeDirectory()).filter(person => person.email?.trim().toLowerCase() === target.email.toLowerCase());
+      if (matches.length !== 1) throw new UserError("No uniquely linked employee photo.", 404);
+      photo = await readEmployeeMedia(matches[0].employeeId, "photo");
+    }
+    userAccess(request);
     return new NextResponse(new Uint8Array(photo.bytes), { headers: { ...privateHeaders, "Content-Type": photo.type, "Content-Disposition": "inline", "Content-Security-Policy": "default-src 'none'; sandbox" } });
   } catch (error) { return userFailure(error); }
 }

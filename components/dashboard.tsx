@@ -40,6 +40,7 @@ import { UserManagement } from "./user-management";
 import { AccountSettings, UserAvatar, userRoleLabel } from "./account-settings";
 import { useWorkspaceAccess } from "./use-workspace-access";
 import { WorkspaceOverview } from "./workspace-overview";
+import { EmployeeAvatar, EmployeeMediaProvider, EmployeeMediaToolbar, EmployeePicker } from "./employee-media";
 import { dashboardPageAllowed, workspaceNavigation, type DashboardPage as Page } from "@/lib/workspace-navigation";
 import { ContentCalendar } from "./content-calendar";
 const navigationIcons = { Overview: LayoutDashboard, Employees: Users, Attendance: CalendarDays, "Upwork BD": BarChart3, Calendar: CalendarDays, "Data Sources": Database, Integrations: Layers, "Local Chat": MessageSquare, Users: UserCog };
@@ -167,6 +168,7 @@ export function Dashboard({
   }
   if (!allowed) return <main className="mx-auto max-w-lg p-8" aria-busy={accessLoading}><h1>TechEmulsion</h1><p role="status" className="muted mt-4">{accessError || (accessLoading ? "Verifying workspace access…" : "Opening your workspace…")}</p>{accessError && <Link href="/login" className="mt-5 inline-block underline">Sign in</Link>}</main>;
   return (
+    <EmployeeMediaProvider enabled={access.permissions.includes("people") && ["Overview", "Employees", "Attendance"].includes(page)} sourceVersion={data.sources.filter(source => source.dataType === "employees").map(source => `${source.sourceId}/${source.lastRefresh || ""}`).join("|")}>
     <div className={styles.shell}>
       <a className={styles.skip} href="#workspace-main">Skip to content</a>
       <aside className={styles.sidebar} data-open={mobileNavigation}>
@@ -274,6 +276,7 @@ export function Dashboard({
             <>
               {page === "Integrations" && !data.reviewOnly && <Integrations sources={data.sources} mode="settings" />}
               {page === "Overview" && <WorkspaceOverview sources={data.sources} />}
+              {(page === "Employees" || page === "Attendance") && <EmployeeMediaToolbar canManage={access.role === "admin" && !data.reviewOnly} />}
               {page === "Attendance" && <AttendanceSummary people={filtered} sources={data.sources} year={Number(displayedMonth.slice(0, 4))} />}
               {(page === "Employees" || page === "Attendance") && (
                 <section className="panel">
@@ -311,7 +314,7 @@ export function Dashboard({
                         </select>
                       </label>
                       {page === "Attendance" && (
-                        <label>Employee<select value={employee} onChange={e => setEmployee(e.target.value)}><option value="All">All employees</option>{people.filter(p => p.employmentStatus.toLowerCase() === "active").map(p => <option key={p.employeeId} value={p.employeeId}>{p.name}</option>)}</select></label>
+                        <EmployeePicker people={people.filter(p => p.employmentStatus.toLowerCase() === "active")} value={employee} onChange={setEmployee} />
                       )}
                       {page === "Attendance" && (
                         <label>
@@ -346,7 +349,7 @@ export function Dashboard({
                           {filtered.map((p, i) => (
                             <tr key={`${p.employeeId}-${i}`}>
                               <td>
-                                <button
+                                <div className="flex items-center gap-3"><button type="button" aria-label={`View ${p.name} profile`} onClick={() => setProfileId(p.employeeId)}><EmployeeAvatar employee={p} size={48} /></button><div className="min-w-0"><button
                                   type="button"
                                   onClick={() => setProfileId(p.employeeId)}
                                   title="View employee profile"
@@ -367,6 +370,7 @@ export function Dashboard({
                                 <span className="block text-xs text-slate-400 mt-1">
                                   {p.email}
                                 </span>
+                                </div></div>
                               </td>
                               <td>{p.employeeId}</td>
                               <td>{p.departmentId}</td>
@@ -1005,5 +1009,6 @@ export function Dashboard({
         </div>
       </main>
     </div>
+    </EmployeeMediaProvider>
   );
 }

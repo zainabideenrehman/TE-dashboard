@@ -80,9 +80,20 @@ try {
   await check("/api/integrations/writing", 401);
   await check("/api/integrations/routines/thread", 401);
   await check("/api/integrations/proposal-context", 401);
+  await check("/api/people/media", 401);
+  await check("/api/people/media", 401, false, "POST", {});
+  await check("/api/people/employees/synthetic-smoke-employee/media?kind=photo", 401);
   await check("/api/integrations/manual-job", 401, false, "POST", {});
   await check("/api/mcp", 401, false, "POST");
   const routines = await (await check("/api/integrations/routines", 200, true)).json();
+  const employeeMedia = await (await check("/api/people/media", 200, true)).json();
+  if (typeof employeeMedia.configured !== "boolean" || !Array.isArray(employeeMedia.matches) || employeeMedia.error) throw Error("Employee photo source read did not load correctly.");
+  const photoMatch = employeeMedia.matches.find(row => (typeof row.photo === "string" ? row.photo : row.photo?.status) === "matched");
+  if (photoMatch) {
+    const imageResponse = await check(`/api/people/employees/${encodeURIComponent(photoMatch.employeeId)}/media?kind=photo`, 200, true);
+    const image = Buffer.from(await imageResponse.arrayBuffer());
+    if (image.toString("ascii", 0, 4) !== "RIFF" || image.toString("ascii", 8, 12) !== "WEBP") throw Error("Employee portrait did not return a processed image.");
+  }
   // Authenticated deployment probes stay read-only: the updater deliberately
   // blocks unsafe methods while its drain marker is present.
   if (routines.manualJob !== null && (typeof routines.manualJob?.recordId !== "string" || !routines.manualJob.recordId.startsWith("manual-job:"))) throw Error("Manual job slot did not load correctly.");

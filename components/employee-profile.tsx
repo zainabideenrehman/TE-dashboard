@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import type { Employee } from "@/lib/domain";
 import { safeWebUrl } from "@/lib/employees";
 import { Button } from "./ui/button";
+import { EmployeeAvatar, EmployeeDocuments } from "./employee-media";
 
 export function EmployeeProfile({
   employee,
@@ -15,7 +16,7 @@ export function EmployeeProfile({
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
-  const fields = Object.entries(employee.profile || {});
+  const fields = Object.entries(employee.profile || {}).filter(([label]) => label !== "Picture");
   return (
     <dialog
       aria-labelledby="employee-profile-title"
@@ -24,7 +25,9 @@ export function EmployeeProfile({
       className="m-auto w-[min(900px,94vw)] max-h-[90vh] rounded-2xl border border-slate-200 p-0 shadow-xl backdrop:bg-slate-900/40"
     >
       <div className="sticky top-0 bg-white border-b p-5 flex justify-between items-start gap-4">
-        <div>
+        <div className="flex items-center gap-5">
+          <EmployeeAvatar employee={employee} size={88} />
+          <div>
           <p className="text-xs text-teal-700 mb-1">EMPLOYEE PROFILE</p>
           <h2
             id="employee-profile-title"
@@ -39,12 +42,15 @@ export function EmployeeProfile({
           <p className="muted mt-1">
             {employee.employeeId} · {employee.departmentId}
           </p>
+          <p className="mt-2 text-sm text-slate-500">{employee.profile?.Designation || employee.departmentId}</p>
+          </div>
         </div>
         <Button variant="outline" onClick={() => dialog.current?.close()}>
           Close
         </Button>
       </div>
       <div className="p-5">
+        <div className="mb-6"><EmployeeDocuments employee={employee} /></div>
         <div className="grid sm:grid-cols-2 gap-4 mb-6">
           <div>
             <p className="text-xs text-slate-500 mb-1">Employment status</p>

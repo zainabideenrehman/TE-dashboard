@@ -7,6 +7,7 @@ import type { Source } from "@/lib/domain";
 import { overviewStats, overviewUserStats, type OverviewActivity } from "@/lib/overview";
 import { applicationReportingStart } from "@/lib/upwork-performance";
 import { isUserRole, type PublicUser } from "@/lib/user-roles";
+import { EmployeeAvatar } from "./employee-media";
 
 const count = (value: number) => value.toLocaleString("en-US");
 const pktFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -131,6 +132,7 @@ export function WorkspaceOverview({ sources }: { sources: Source[] }) {
             <div className="mb-2 flex items-baseline justify-between gap-3 text-sm"><span className="min-w-0 break-words font-medium text-slate-700">{department.label}</span>
               <span className="shrink-0 text-xs tabular-nums"><strong className="font-semibold text-slate-800">{count(department.count)}</strong><span className="ml-3 text-slate-500">{Math.round(department.share * 100)}%</span></span></div>
             <div className="h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><div className="h-full rounded-full bg-teal-600" style={{ width: `${department.share * 100}%` }} /></div>
+            <div className="mt-3 flex items-center -space-x-1.5">{sources.flatMap(source => source.data?.employees || []).filter(person => person.employmentStatus.toLowerCase() === "active" && person.departmentId === department.departmentId).slice(0, 6).map(person => <Link href="/people/employees" key={person.employeeId} title={person.name} aria-label={`View ${person.name} in the employee directory`} className="rounded-full ring-2 ring-white"><EmployeeAvatar employee={person} size={30} /></Link>)}{department.count > 6 && <span className="!ml-3 text-xs text-slate-500">+{department.count - 6}</span>}</div>
           </li>)}
         </ul>}
       </section>

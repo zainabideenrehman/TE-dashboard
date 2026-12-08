@@ -11,7 +11,7 @@ export function userAccess(request: NextRequest, permission?: Permission): Works
   const access = requestAccess(request);
   if (!access) throw new UserError("Please sign in.", 401);
   if (access.user?.requirePasswordChange && !passwordChangeRoute(request.nextUrl.pathname, request.method)) throw new UserError("Change your temporary password in Account settings first.", 403);
-  if (permission && !hasPermission(access.role, permission)) throw new UserError("Your role cannot manage users.", 403);
+  if (permission && !hasPermission(access.role, permission)) throw new UserError(permission === "people" ? "Your role cannot access employee photos and documents." : "Your role cannot manage users.", 403);
   if (!routeAllowed(access.role, request.nextUrl.pathname, request.method)) throw new UserError("Your role cannot access this section.", 403);
   if (!["GET", "HEAD"].includes(request.method) && !validOrigin(request)) throw new UserError("Same-origin request required.", 403);
   return access;

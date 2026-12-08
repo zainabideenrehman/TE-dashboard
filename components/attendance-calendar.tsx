@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { Attendance, Employee } from "@/lib/domain";
 import { attendanceColour, attendanceDisplayStatus, arrivalCategory, attendanceScope, calendarDates, todayInKarachi } from "@/lib/attendance-view";
+import { EmployeeAvatar } from "./employee-media";
 
 const categories = ["All recorded", "Present", "Leave", "Half day", "Absent", "Late", "Severely late", "Holiday", "Weekend", "Arrival time", "Notes", "Pending"];
 function category(record: Attendance) {
@@ -43,7 +44,7 @@ export function AttendanceCalendar({ people, records, sharedHolidays, month, onM
   function entry(r: Attendance, index: number) {
     const person = personById.get(r.employeeId)!;
     const shared = !r.rawText && /holiday/i.test(r.status) ? sharedHolidays.get(r.date) : undefined;
-    return <div key={`${r.employeeId}-${index}`} title={`${r.source.tab} R${r.source.row} C${r.source.column}${shared ? ` - shared holiday label from ${shared.source.tab} R${shared.source.row} C${shared.source.column}` : ""}`} className={`rounded border-l-4 border-current px-2 py-1 text-xs ${attendanceColour(r.status)}`}><strong className="block truncate">{person.name}</strong><span className="block truncate">{r.rawText || r.status}{arrivalCategory(r.rawText || r.status) && arrivalCategory(r.rawText || r.status) !== "Arrival time" ? ` - ${arrivalCategory(r.rawText || r.status)}` : ""}</span></div>;
+    return <div key={`${r.employeeId}-${index}`} title={`${r.source.tab} R${r.source.row} C${r.source.column}${shared ? ` - shared holiday label from ${shared.source.tab} R${shared.source.row} C${shared.source.column}` : ""}`} className={`flex items-center gap-2 rounded border-l-4 border-current px-2 py-1.5 text-xs ${attendanceColour(r.status)}`}><EmployeeAvatar employee={person} size={26} /><div className="min-w-0"><strong className="block truncate">{person.name}</strong><span className="block truncate">{r.rawText || r.status}{arrivalCategory(r.rawText || r.status) && arrivalCategory(r.rawText || r.status) !== "Arrival time" ? ` - ${arrivalCategory(r.rawText || r.status)}` : ""}</span></div></div>;
   }
   function groupedEntries(dayRecords: Attendance[]) {
     const shared = new Map<string, Attendance[]>();
