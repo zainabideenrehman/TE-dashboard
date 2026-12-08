@@ -4,6 +4,8 @@ import { listRoutines, readRoutineFiles, safeProposalSegment, writeRoutineFiles 
 import { loadRoutine, requireRoutineJob, summarizeRoutine, updateRoutineJob, withRoutineLock } from "../../../lib/proposal-routine";
 import { serializeProposalResult } from "../../../lib/proposal-workflow";
 import { authRequired } from "../../../lib/auth";
+import { readManualJobState } from "../../../lib/manual-job-state";
+import { manualRoutinePrefix } from "../../../lib/manual-job";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,7 +29,9 @@ function errorRpc(id: unknown, code: number, message: string) { return NextRespo
 
 async function callTool(name: string, args: Record<string, unknown>) {
   if (name === "list_proposal_routines") {
-    const summaries = (await Promise.all((await listRoutines()).map(async routine => summarizeRoutine(routine, await readRoutineFiles(routine))))).filter(summary => summary.jobs.some(job => !job.hasResult && ["queued", "failed"].includes(job.status)));
+    const manual = await readManualJobState();
+    const routines = (await listRoutines()).filter(routine => !routine.startsWith("manual-") || (manual && routine.startsWith(manualRoutinePrefix(manual.record.recordId))));
+    const summaries = (await Promise.all(routines.map(async routine => summarizeRoutine(routine, await readRoutineFiles(routine))))).filter(summary => summary.jobs.some(job => !job.hasResult && ["queued", "failed"].includes(job.status)));
     const result = { routines: summaries.map(summary => summary.routine), summaries };
     return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
   }

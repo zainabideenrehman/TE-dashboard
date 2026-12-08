@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readRoutineAttachment, safeProposalSegment, saveRoutineAttachment } from "@/lib/proposal-storage";
-import { loadRoutine, ProposalWorkflowError, requireRoutineJob } from "@/lib/proposal-routine";
+import { loadRoutine, ProposalWorkflowError, requireRoutineJob, withRoutineLock } from "@/lib/proposal-routine";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,9 +36,11 @@ export async function POST(request: NextRequest) {
     if (received.size === 0 || received.size > MAX_BYTES) return NextResponse.json({ error: "Attachments must be between 1 byte and 10 MB." }, { status: 400 });
     const fileName = safeProposalSegment(received.name.replace(/\s+/g, "-"));
     if (!fileName) return NextResponse.json({ error: "Attachment filename contains unsupported characters." }, { status: 400 });
-    requireRoutineJob((await loadRoutine(routine)).summary, jobFile);
     const body = await received.arrayBuffer();
-    await saveRoutineAttachment(routine, jobFile, fileName, body, received.type || "application/octet-stream");
-    return NextResponse.json({ routine, jobFile, file: fileName, path: `${jobFile}/${fileName}`, size: received.size, saved: true });
+    return await withRoutineLock(routine, async () => {
+      requireRoutineJob((await loadRoutine(routine)).summary, jobFile);
+      await saveRoutineAttachment(routine, jobFile, fileName, body, received.type || "application/octet-stream");
+      return NextResponse.json({ routine, jobFile, file: fileName, path: `${jobFile}/${fileName}`, size: received.size, saved: true });
+    });
   } catch (error) { return failure(error); }
 }

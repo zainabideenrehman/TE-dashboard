@@ -1,8 +1,10 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { readStateFile, writeStateFile, WritingConflict } from "./writing-settings";
+import { deleteJobInputStateFile, readStateFile, writeStateFile, WritingConflict } from "./writing-settings";
 import { localRoutineRoot } from "./proposal-storage";
-import { isProposalProfile } from "./proposal-routine";
+import { isProposalProfile, withRoutineLock } from "./proposal-routine";
+import { isManualJobId } from "./manual-job";
+import { assertCurrentManualJob } from "./manual-job-state";
 import { effectiveJobBrief, intakeFromBrief, intakeFromFields, validateIntake, type JobIntake } from "./proposal-intake";
 import type { ProposalProfile } from "./proposal-workflow";
 type SavedIntake = { profile: ProposalProfile; recordId: string; revision: number; updatedAt: string; intake: JobIntake };
@@ -13,6 +15,7 @@ function fileName(recordId: unknown, profile: unknown) {
   return `job-input-${createHash("sha256").update(JSON.stringify([recordId, profile])).digest("hex")}.json`;
 }
 export async function readJobIntake(recordId: string, profile: ProposalProfile): Promise<SavedIntake | undefined> {
+  await assertCurrentManualJob(recordId);
   const file = await readStateFile(fileName(recordId, profile));
   if (!file.value) return;
   const saved = JSON.parse(file.value) as SavedIntake;
@@ -20,6 +23,18 @@ export async function readJobIntake(recordId: string, profile: ProposalProfile):
   return { ...saved, intake: validateIntake(saved.intake) };
 }
 export async function saveJobIntake(recordId: string, profile: ProposalProfile, intake: unknown, baseRevision: unknown) {
+  if (isManualJobId(recordId)) return withRoutineLock("__create", async () => {
+    await assertCurrentManualJob(recordId);
+    return saveIntake(recordId, profile, intake, baseRevision);
+  });
+  return saveIntake(recordId, profile, intake, baseRevision);
+}
+// Caller holds __create, which also serializes manual intake saves.
+export async function deleteJobIntake(recordId: string, profile: ProposalProfile) {
+  if (!isManualJobId(recordId)) throw Error("Only reusable manual job input can be removed.");
+  await deleteJobInputStateFile(fileName(recordId, profile));
+}
+async function saveIntake(recordId: string, profile: ProposalProfile, intake: unknown, baseRevision: unknown) {
   const name = fileName(recordId, profile), key = `${localRoutineRoot()}/${name}`;
   const action = (locks.get(key) || Promise.resolve()).then(async () => {
     const file = await readStateFile(name), previous = file.value ? JSON.parse(file.value) as SavedIntake : undefined;

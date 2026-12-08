@@ -3,6 +3,7 @@ import { discoveryTimestamp, pktDay } from "./upwork-discovery";
 import { upworkJobKey } from "./upwork-knowledge";
 import type { ProposalProfile, RoutineJob, RoutineSummary } from "./proposal-workflow";
 import { parseProposalResult } from "./proposal-workflow";
+import { isManualJob, isManualJobId } from "./manual-job";
 
 export type JobDraft = RoutineJob & { routine: string; profile: ProposalProfile; createdAt?: string };
 export type JobStage = "new" | "queued" | "running" | "draft" | "reviewed" | "failed" | "applied";
@@ -16,6 +17,7 @@ export function discoveryTime(record: UpworkKnowledgeRecord): number | undefined
 }
 
 export function sameJob(record: UpworkKnowledgeRecord, job: Pick<RoutineJob, "recordId" | "jobId" | "jobUrl">): boolean {
+  if (isManualJob(record) || isManualJobId(job.recordId)) return record.recordId === job.recordId;
   if (record.recordId && record.recordId === job.recordId) return true;
   const id = record.fields["Job ID"]?.trim();
   if (id && job.jobId && id === job.jobId) return true;
@@ -30,6 +32,7 @@ export function draftForJob(record: UpworkKnowledgeRecord, summaries: RoutineSum
 }
 
 export function isApplied(record: UpworkKnowledgeRecord, proposals: UpworkProposal[] | Set<string>): boolean {
+  if (isManualJob(record)) return false;
   const key = upworkJobKey(record.fields["Job URL"]);
   return /^yes$/i.test(record.fields["Applied?"]?.trim()) || Boolean(key && (proposals instanceof Set ? proposals.has(key) : proposals.some(proposal => upworkJobKey(proposal.jobUrl) === key)));
 }
@@ -43,6 +46,10 @@ export function collectJobs(records: UpworkKnowledgeRecord[], summaries: Routine
   const result: UpworkKnowledgeRecord[] = [];
   const recordIds = new Set<string>(), jobIds = new Set<string>(), urls = new Set<string>();
   function add(record: UpworkKnowledgeRecord) {
+    if (isManualJob(record)) {
+      if (!recordIds.has(record.recordId)) { result.push(record); recordIds.add(record.recordId); }
+      return;
+    }
     const id = record.fields["Job ID"]?.trim(), url = upworkJobKey(record.fields["Job URL"]);
     if (recordIds.has(record.recordId) || (id && jobIds.has(id)) || (url && urls.has(url))) return;
     result.push(record);

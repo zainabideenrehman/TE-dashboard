@@ -8,21 +8,25 @@ import { addVersion, draftFingerprint, preserveCurrentVersion, readProposalHisto
 import { parseProposalResult } from "@/lib/proposal-workflow";
 import { validateProjectSelection, type ProjectSelection } from "@/lib/project-catalog";
 import { readProjectCatalog } from "@/lib/project-catalog-service";
+import { readManualJobState } from "@/lib/manual-job-state";
+import { isManualJobId, manualRoutinePrefix } from "@/lib/manual-job";
+import { WritingConflict } from "@/lib/writing-settings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function failure(error: unknown) {
-  return NextResponse.json({ error: error instanceof Error ? error.message : "Could not update proposal routines.", ...(error instanceof ProposalWorkflowError && error.routine ? { routine: error.routine } : {}) }, { status: error instanceof ProposalWorkflowError ? error.status : 400 });
+  return NextResponse.json({ error: error instanceof Error ? error.message : "Could not update proposal routines.", ...(error instanceof ProposalWorkflowError && error.routine ? { routine: error.routine } : {}) }, { status: error instanceof WritingConflict ? 409 : error instanceof ProposalWorkflowError ? error.status : 400 });
 }
 
 export async function GET(request: NextRequest) {
   try {
     const requested = request.nextUrl.searchParams.get("routine");
     if (requested === null) {
-      const routines = await listRoutines();
+      const manual = await readManualJobState();
+      const routines = (await listRoutines()).filter(routine => !routine.startsWith("manual-") || (manual && routine.startsWith(manualRoutinePrefix(manual.record.recordId))));
       const summaries = await Promise.all(routines.map(async routine => summarizeRoutine(routine, await readRoutineFiles(routine))));
-      return NextResponse.json({ routines, summaries: localChatEnabled() ? summaries.map(localExecutionSummary) : summaries, localExecution: localChatEnabled(), canImportHosted: !usesBlobStorage() && !!process.env.BLOB_READ_WRITE_TOKEN });
+      return NextResponse.json({ routines, summaries: localChatEnabled() ? summaries.map(localExecutionSummary) : summaries, manualJob: manual?.record || null, localExecution: localChatEnabled(), canImportHosted: !usesBlobStorage() && !!process.env.BLOB_READ_WRITE_TOKEN }, { headers: { "Cache-Control": "private, no-store" } });
     }
     const routine = safeProposalSegment(requested);
     if (!routine) throw new ProposalWorkflowError("A valid routine is required.");
@@ -42,6 +46,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     if (body?.action === "import-hosted") return NextResponse.json(await withRoutineLock("__create", importHostedRoutines));
     const records = Array.isArray(body?.records) ? body.records : [];
+    if (records.some((record: { recordId?: unknown }) => typeof record?.recordId === "string" && isManualJobId(record.recordId)) && records.length !== 1) throw new ProposalWorkflowError("Create a proposal for the manual job separately from Sheet jobs.");
     const selections: Record<string, ProjectSelection> = Object.create(null);
     if (body.projectSelections !== undefined) {
       if (!body.projectSelections || typeof body.projectSelections !== "object" || Array.isArray(body.projectSelections) || Object.keys(body.projectSelections).length > 25) throw new ProposalWorkflowError("Invalid per-job project choices.");

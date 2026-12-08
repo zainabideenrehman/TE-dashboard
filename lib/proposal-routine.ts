@@ -3,6 +3,8 @@ import { listRoutines, proposalKnowledgeRoot, readRoutineFiles, safeProposalSegm
 import type { ProposalProfile, ProposalStatus, RoutineJob, RoutineSummary } from "./proposal-workflow";
 import { relevantFields, upworkJobKey } from "./upwork-knowledge";
 import { validateProjectSelection, type ProjectSelection } from "./project-catalog";
+import { isManualJobId, manualRoutinePrefix } from "./manual-job";
+import { assertCurrentManualJob, requireCurrentManualJob } from "./manual-job-state";
 
 export type { ProposalProfile } from "./proposal-workflow";
 
@@ -115,7 +117,9 @@ export function summarizeRoutine(routine: string, files: RoutineFile[]): Routine
 export async function loadRoutine(routine: string) {
   if (!safeProposalSegment(routine) || !(await listRoutines()).includes(routine)) throw new ProposalWorkflowError("Routine not found.", 404);
   const files = await readRoutineFiles(routine);
-  return { files, summary: summarizeRoutine(routine, files) };
+  const summary = summarizeRoutine(routine, files);
+  for (const job of summary.jobs) await assertCurrentManualJob(job.recordId);
+  return { files, summary };
 }
 
 export function requireRoutineJob(summary: RoutineSummary, jobFile: string) {
@@ -138,6 +142,7 @@ export async function updateRoutineJob(routine: string, files: RoutineFile[], jo
 }
 
 function identityKeys(job: { recordId: string; jobId?: string; jobUrl?: string }) {
+  if (isManualJobId(job.recordId)) return [`record:${job.recordId}`];
   return [job.recordId ? `record:${job.recordId}` : "", job.jobId ? `job:${job.jobId.trim().replace(/^~/, "")}` : "", upworkJobKey(job.jobUrl) ? `job:${upworkJobKey(job.jobUrl)!.replace(/^~/, "")}` : ""].filter(Boolean);
 }
 
@@ -150,6 +155,10 @@ export async function createProposalRoutine(records: UpworkKnowledgeRecord[], pr
   if (!Array.isArray(records) || !records.length || records.length > 25) throw new ProposalWorkflowError("Select between 1 and 25 relevant jobs per routine.");
   if (!records.every(isProposalRecord)) throw new ProposalWorkflowError("Each selection must be a relevant job with an ID, title, string fields, and source row.");
   return withRoutineLock("__create", async () => {
+  if (records.some(record => isManualJobId(record.recordId))) {
+    if (records.length !== 1) throw new ProposalWorkflowError("Create a proposal for the manual job separately from Sheet jobs.");
+    records = [await requireCurrentManualJob(records[0].recordId)];
+  }
   const selectedKeys = new Set<string>();
   for (const record of records) {
     const keys = identityKeys({ recordId: record.recordId, jobId: record.fields["Job ID"], jobUrl: record.fields["Job URL"] });
@@ -164,7 +173,8 @@ export async function createProposalRoutine(records: UpworkKnowledgeRecord[], pr
   }
   const now = new Date();
   const stamp = now.toISOString().replace(/[:.]/g, "-");
-  const folderName = `${stamp}_${profile.toLowerCase()}_${crypto.randomUUID().slice(0, 8)}_routine`;
+  const manualPrefix = isManualJobId(records[0].recordId) ? manualRoutinePrefix(records[0].recordId) : "";
+  const folderName = `${manualPrefix}${stamp}_${profile.toLowerCase()}_${crypto.randomUUID().slice(0, 8)}_routine`;
   const jobs = records.map((record, index) => {
     const jobFile = `${String(index + 1).padStart(2, "0")}_${safeName(record.fields["Job Title"])}.md`;
     return { index: index + 1, recordId: record.recordId, jobId: record.fields["Job ID"] || "", jobUrl: record.fields["Job URL"] || undefined, title: record.fields["Job Title"], source: record.source, record, jobFile, resultFile: jobFile.replace(/\.md$/, ".result.md"), status: "queued", attempts: 0, updatedAt: now.toISOString(), projectSelection: validateProjectSelection(Object.hasOwn(projectSelections, record.recordId) ? projectSelections[record.recordId] : undefined) };

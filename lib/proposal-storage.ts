@@ -1,5 +1,5 @@
-import { get, list, put } from "@vercel/blob";
-import { lstat, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { del, get, list, put } from "@vercel/blob";
+import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const prefix = "proposal-routines/";
@@ -141,6 +141,20 @@ export async function writeRoutineFiles(routine: string, files: { name: string; 
   for (const file of files) await atomicWrite(directory, file.name, file.content);
 }
 
+// Only the confirmed manual-job lifecycle calls this, under its routine lock.
+// Removing the complete directory/prefix includes journals and all attachments.
+export async function deleteRoutineData(routine: string) {
+  requireSegment(routine);
+  if (!/^manual-[a-f0-9-]{36}_/.test(routine)) throw Error("Only reusable manual job data can be removed.");
+  if (usesBlobStorage()) {
+    const blobs = await blobsAt(`${prefix}${routine}/`);
+    if (blobs.length) await del(blobs.map(blob => blob.url));
+    return;
+  }
+  const directory = await localDirectory(routine);
+  await rm(directory, { recursive: true });
+}
+
 export async function routineAttachments(routine: string) {
   if (usesBlobStorage()) return listRoutineAttachments(routine);
   const directory = await localDirectory(routine);
@@ -185,6 +199,9 @@ export async function importHostedRoutines() {
   const existing = new Set(await listRoutines());
   let imported = 0, skipped = 0;
   for (const routine of await listRoutineFolders()) {
+    // A reusable manual slot belongs to its current store, not the historical
+    // hosted import. Importing it could resurrect already replaced private work.
+    if (routine.startsWith("manual-")) { skipped++; continue; }
     if (existing.has(routine)) { skipped++; continue; }
     const files = await readRoutineFromBlob(routine);
     if (!files.length) continue;

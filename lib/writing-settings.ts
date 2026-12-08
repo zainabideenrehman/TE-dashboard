@@ -1,7 +1,7 @@
 import "server-only";
-import { BlobNotFoundError, BlobPreconditionFailedError, get, put } from "@vercel/blob";
+import { BlobNotFoundError, BlobPreconditionFailedError, del, get, put } from "@vercel/blob";
 import { createHash } from "node:crypto";
-import { lstat, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { localRoutineRoot, proposalKnowledgeRoot, safeProposalSegment, usesBlobStorage } from "./proposal-storage";
 import { redactCredentials } from "./drive-case-studies";
@@ -50,6 +50,11 @@ export async function writeStateFile(name: string, value: string, etag?: string,
   const temporary = path.join(root, `.writing-pending-${crypto.randomUUID()}`);
   await writeFile(temporary, value, { mode: 0o600, flag: "wx" });
   await rename(temporary, path.join(root, name));
+}
+export async function deleteJobInputStateFile(name: string) {
+  if (!/^job-input-[a-f0-9]{64}\.json$/.test(name)) throw Error("Only a saved job input can be removed.");
+  if (usesBlobStorage()) { await del(`proposal-settings/${name}`); return; }
+  await unlink(path.join(localRoutineRoot(), name)).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; });
 }
 async function seed(): Promise<WritingConfig> {
   const root = proposalKnowledgeRoot(), documents: WritingConfig["documents"] = [];

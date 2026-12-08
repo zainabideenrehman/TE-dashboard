@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { ArrowDownToLine, ArrowLeft, ArrowUpRight, Check, CheckCheck, CheckCircle2, ChevronRight, Clock3, Copy, FileText, Inbox, LoaderCircle, Paperclip, RefreshCw, Search, Sparkles, X } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowUpRight, Check, CheckCheck, CheckCircle2, ChevronRight, Clock3, Copy, FileText, Inbox, LoaderCircle, Paperclip, Plus, RefreshCw, Search, Sparkles, X } from "lucide-react";
 import type { Source, UpworkKnowledgeRecord } from "@/lib/domain";
 import type { ProposalProfile, RoutineSummary } from "@/lib/proposal-workflow";
 import { budgetLabel, collectJobs, discoveryTime, draftForJob, proposalSections, stageForJob, type JobDraft, type JobStage } from "@/lib/apply-jobs-view";
@@ -13,6 +13,7 @@ import { ProjectPicker } from "./project-picker";
 import { validateProjectSelection, type ProjectSelection } from "@/lib/project-catalog";
 import { ProposalInput } from "./proposal-input";
 import { jobPanes as panes, jobPane, showsDraftEditor, type JobPane as Pane } from "@/lib/apply-workspace";
+import { isManualJob, isManualJobId } from "@/lib/manual-job";
 
 type Bucket = "opportunities" | "progress" | "drafts" | "applied";
 type Model = "chatgpt" | "claude";
@@ -59,6 +60,8 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
   const [profile, setProfile] = useState<ProposalProfile>("ZAIN");
   const [model, setModel] = useState<Model>("chatgpt");
   const [summaries, setSummaries] = useState<RoutineSummary[]>([]);
+  const [manualJob, setManualJob] = useState<UpworkKnowledgeRecord | null>(null);
+  const [manualForm, setManualForm] = useState<{ previous: UpworkKnowledgeRecord | null }>();
   const [loaded, setLoaded] = useState(false);
   const [localExecution, setLocalExecution] = useState<boolean>();
   const [canImportHosted, setCanImportHosted] = useState(false);
@@ -113,6 +116,7 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
     refreshTask.current = (async () => {
       const result = await requestJson("/api/integrations/routines", { signal: AbortSignal.timeout(15_000) });
       setSummaries(current => JSON.stringify(current) === JSON.stringify(result.summaries || []) ? current : result.summaries || []);
+      setManualJob(current => JSON.stringify(current) === JSON.stringify(result.manualJob || null) ? current : result.manualJob || null);
       if (typeof result.localExecution === "boolean") setLocalExecution(result.localExecution);
       setCanImportHosted(result.canImportHosted === true);
       setQueueError("");
@@ -153,11 +157,11 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
     return () => { window.removeEventListener("beforeunload", leave); document.removeEventListener("click", navigate, true); };
   }, [unsaved]);
 
-  const records = useMemo(() => sources.flatMap(source => source.data?.upworkKnowledge || []).filter(record => record.kind === "relevant-jobs"), [sources]);
+  const records = useMemo(() => [...(manualJob ? [manualJob] : []), ...sources.flatMap(source => source.data?.upworkKnowledge || []).filter(record => record.kind === "relevant-jobs")], [sources, manualJob]);
   const appliedKeys = useMemo(() => new Set(sources.flatMap(source => source.data?.upwork || []).map(proposal => upworkJobKey(proposal.jobUrl)).filter((key): key is string => Boolean(key))), [sources]);
   const jobs = useMemo(() => collectJobs(records, summaries, profile), [records, summaries, profile]);
   const entries = useMemo<Entry[]>(() => jobs.map(record => { const draft = draftForJob(record, summaries, profile); return { record, draft, stage: stageForJob(record, draft, appliedKeys), discovered: discoveryTime(record) }; }), [jobs, summaries, profile, appliedKeys]);
-  const withinWindow = (entry: Entry) => windowHours === "all" || Boolean(entry.discovered && entry.discovered <= Date.now() && entry.discovered >= Date.now() - Number(windowHours) * 3_600_000);
+  const withinWindow = (entry: Entry) => isManualJob(entry.record) || windowHours === "all" || Boolean(entry.discovered && entry.discovered <= Date.now() && entry.discovered >= Date.now() - Number(windowHours) * 3_600_000);
   const counts: Record<Bucket, number> = {
     opportunities: entries.filter(withinWindow).length,
     progress: entries.filter(entry => entry.draft && ["queued", "running", "failed"].includes(entry.draft.status)).length,
@@ -168,10 +172,10 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
     const inBucket = bucket === "opportunities" ? withinWindow(entry) : bucket === "drafts" ? entry.draft?.hasResult : bucket === "progress" ? entry.draft && ["queued", "running", "failed"].includes(entry.draft.status) : entry.stage === "applied" && withinWindow(entry);
     const text = `${entry.record.fields["Job Title"] || ""} ${entry.record.fields["Job ID"] || ""} ${entry.record.fields["Required Skills"] || ""} ${entry.record.fields["Client Country"] || ""}`.toLowerCase();
     return inBucket && (!search.trim() || text.includes(search.trim().toLowerCase()));
-  }).sort((a, b) => sort === "fit" ? (fitScore(b.record.fields["Total Fit Score (100)"]) ?? -1) - (fitScore(a.record.fields["Total Fit Score (100)"]) ?? -1) : (b.discovered || Date.parse(b.draft?.createdAt || "") || 0) - (a.discovered || Date.parse(a.draft?.createdAt || "") || 0));
+  }).sort((a, b) => Number(isManualJob(b.record)) - Number(isManualJob(a.record)) || (sort === "fit" ? (fitScore(b.record.fields["Total Fit Score (100)"]) ?? -1) - (fitScore(a.record.fields["Total Fit Score (100)"]) ?? -1) : (b.discovered || Date.parse(b.draft?.createdAt || "") || 0) - (a.discovered || Date.parse(a.draft?.createdAt || "") || 0)));
   const visible = filtered.slice(0, limit);
   const active = entries.find(entry => entry.record.recordId === selected) || (!selected ? filtered[0] : undefined);
-  const eligible = (entry: Entry) => !entry.draft && entry.stage !== "applied";
+  const eligible = (entry: Entry) => !isManualJob(entry.record) && !entry.draft && entry.stage !== "applied";
   const eligibleVisible = visible.filter(eligible);
   const selectedEntries = entries.filter(entry => checked.includes(entry.record.recordId) && eligible(entry));
   const relevantSources = sources.filter(source => source.mapping.upwork?.knowledge === "relevant-jobs");
@@ -192,6 +196,19 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
   }, [entries, loaded, selected]);
 
   function allowSwitch() { return !unsaved || window.confirm("This job has unsaved proposal, conversation or full-listing changes. Discard them and switch jobs?"); }
+  async function manualCreated(record: UpworkKnowledgeRecord, replaced: boolean) {
+    // Let any earlier poll settle before installing the just-created slot.
+    await refreshTask.current?.catch(() => undefined);
+    setManualJob(record);
+    setSummaries(current => current.filter(summary => !summary.jobs.some(job => isManualJobId(job.recordId))));
+    setProjectSelections(current => Object.fromEntries(Object.entries(current).filter(([key]) => !key.includes("/manual-job:"))));
+    setManualForm(undefined); setBucket("opportunities"); setSearch(""); setLimit(25); setChecked([]);
+    setSelected(record.recordId); setPane("inputs"); setMobileDetail(true); setDirty(false); setInputDirty(false); setInputReady(false);
+    setEditorVersion(value => value + 1); setActionError("");
+    updateLocation(profile, record.recordId, "inputs");
+    setNotice(replaced ? "Manual job replaced. The previous manual job’s listing, proposals, answers, notes, files, conversation and versions were deleted for both profiles." : "Manual job created. Paste the full listing and choose your projects in AI setup.");
+    await refresh().catch(error => setQueueError(error instanceof Error ? error.message : "Could not refresh the workspace."));
+  }
   function selectJob(entry: Entry, nextPane: Pane = "brief") {
     if (active?.record.recordId !== entry.record.recordId && !allowSwitch()) return false;
     if (active?.record.recordId !== entry.record.recordId) { setDirty(false); setInputReady(false); }
@@ -282,7 +299,7 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
   return <section className={styles.workspace} aria-label="Apply Jobs workspace">
     <header className={styles.header}>
       <div><span className={styles.eyebrow}>UPWORK WORKSPACE</span><h1>Apply Jobs<span className={styles.headingDot}>.</span></h1><p>Find the right work. Keep every proposal connected to its job.</p></div>
-      <div className={styles.headerControls}><div className={styles.profileGroup} aria-label="Proposal profile">{(["ZAIN", "HASSAN"] as const).map(name => <button key={name} aria-pressed={profile === name} disabled={batch} onClick={() => changeProfile(name)}><span>{name.slice(0, 1)}</span>{name}</button>)}</div>{localExecution ? <label className={styles.engineLabel}>Writer<select aria-label="Proposal engine" value={model} disabled={batch} onChange={event => setModel(event.target.value as Model)}><option value="chatgpt">ChatGPT / Codex</option><option value="claude">Claude</option></select></label> : <span className={styles.modeLabel}>{localExecution === false ? "Connected AI workspace" : "Checking workspace…"}</span>}<button className={styles.iconButton} aria-label="Refresh job proposals" onClick={() => void refresh().catch(error => setQueueError(error.message))}><RefreshCw size={16} /></button></div>
+      <div className={styles.headerControls}><button className={styles.primaryButton} disabled={!loaded || batch} onClick={() => { if (allowSwitch()) setManualForm({ previous: manualJob }); }}><Plus size={15} />Create manual job</button><div className={styles.profileGroup} aria-label="Proposal profile">{(["ZAIN", "HASSAN"] as const).map(name => <button key={name} aria-pressed={profile === name} disabled={batch} onClick={() => changeProfile(name)}><span>{name.slice(0, 1)}</span>{name}</button>)}</div>{localExecution ? <label className={styles.engineLabel}>Writer<select aria-label="Proposal engine" value={model} disabled={batch} onChange={event => setModel(event.target.value as Model)}><option value="chatgpt">ChatGPT / Codex</option><option value="claude">Claude</option></select></label> : <span className={styles.modeLabel}>{localExecution === false ? "Connected AI workspace" : "Checking workspace…"}</span>}<button className={styles.iconButton} aria-label="Refresh job proposals" onClick={() => void refresh().catch(error => setQueueError(error.message))}><RefreshCw size={16} /></button></div>
     </header>
     {(queueError || actionError) && <div role="alert" className={styles.error}><span>{actionError || `Could not load proposal updates. ${queueError}`}</span><button aria-label="Dismiss error" onClick={() => { setActionError(""); setQueueError(""); }}><X size={15} /></button></div>}
     {notice && <div role="status" className={styles.notice}>{batch ? <LoaderCircle className={styles.spin} size={16} /> : <CheckCircle2 size={16} />}<span>{notice}</span>{activeRoutine && <button className={styles.stopButton} disabled={stopping} onClick={() => void stopDrafting()}>{stopping ? "Stopping…" : "Stop drafting"}</button>}{!batch && <button aria-label="Dismiss notification" onClick={() => setNotice("")}><X size={15} /></button>}</div>}
@@ -297,13 +314,13 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
         <div className={styles.selectionBar}><label><input type="checkbox" aria-label="Select all eligible visible jobs" disabled={!loaded || !eligibleVisible.length || batch} checked={eligibleVisible.length > 0 && eligibleVisible.every(entry => checked.includes(entry.record.recordId))} onChange={event => setChecked(event.target.checked ? [...new Set([...checked, ...eligibleVisible.map(entry => entry.record.recordId)])] : checked.filter(id => !eligibleVisible.some(entry => entry.record.recordId === id)))} /><span>{selectedEntries.length ? `${selectedEntries.length} selected` : `${filtered.length} job${filtered.length === 1 ? "" : "s"}`}</span></label>{selectedEntries.length > 0 ? <button className={styles.textButton} disabled={batch || localExecution === undefined} onClick={() => void generate(selectedEntries)}>Create {selectedEntries.length} drafts<Sparkles size={13} /></button> : <span className={styles.selectionHint}>Select jobs to draft together</span>}</div>
         <div className={styles.cards}>{visible.map(entry => {
           const { record, stage } = entry; const score = fitScore(record.fields["Total Fit Score (100)"]);
-          return <article key={record.recordId} className={styles.jobCard} data-active={active?.record.recordId === record.recordId}><div className={styles.cardTop}><input type="checkbox" aria-label={`Select ${record.fields["Job Title"] || "job"}`} checked={checked.includes(record.recordId)} disabled={!eligible(entry) || !loaded || batch} onChange={event => setChecked(current => event.target.checked ? [...current, record.recordId] : current.filter(id => id !== record.recordId))} /><button className={styles.jobTitle} aria-pressed={active?.record.recordId === record.recordId} onClick={() => selectJob(entry, entry.draft?.hasResult ? "proposal" : "brief")}>{record.fields["Job Title"] || "Untitled job"}</button>{score !== undefined && <span className={styles.fit} data-high={score >= 75} title="Fit score recorded in the source Sheet">{score}<small>fit</small></span>}</div><p className={styles.jobMeta}>{record.fields["Client Country"] || "Country not recorded"}<span>·</span>{age(entry.discovered)}</p><p className={styles.budget}>{budgetLabel(record.fields)}</p><div className={styles.clientSignals}><span>Hire rate <strong>{record.fields["Client Hire Rate"] || "—"}</strong></span><span>Spent <strong>{record.fields["Client Total Spent"] || "—"}</strong></span>{/^yes$/i.test(record.fields["Payment Verified"] || "") && <span title="Payment verified in source Sheet"><CheckCircle2 size={12} />Verified</span>}</div><div className={styles.cardFooter}><Status stage={stage} draft={entry.draft} />{jobAction(entry)}</div></article>;
+          return <article key={record.recordId} className={styles.jobCard} data-active={active?.record.recordId === record.recordId}>{isManualJob(record) && <p className={styles.manualLabel}>Manual job · reusable</p>}<div className={styles.cardTop}>{isManualJob(record) ? <Plus size={15} aria-hidden="true" /> : <input type="checkbox" aria-label={`Select ${record.fields["Job Title"] || "job"}`} checked={checked.includes(record.recordId)} disabled={!eligible(entry) || !loaded || batch} onChange={event => setChecked(current => event.target.checked ? [...current, record.recordId] : current.filter(id => id !== record.recordId))} />}<button className={styles.jobTitle} aria-pressed={active?.record.recordId === record.recordId} onClick={() => selectJob(entry, entry.draft?.hasResult ? "proposal" : isManualJob(record) ? "inputs" : "brief")}>{record.fields["Job Title"] || "Untitled job"}</button>{score !== undefined && <span className={styles.fit} data-high={score >= 75} title="Fit score recorded in the source Sheet">{score}<small>fit</small></span>}</div><p className={styles.jobMeta}>{record.fields["Client Country"] || "Country not recorded"}<span>·</span>{age(entry.discovered)}</p><p className={styles.budget}>{budgetLabel(record.fields)}</p><div className={styles.clientSignals}><span>Hire rate <strong>{record.fields["Client Hire Rate"] || "—"}</strong></span><span>Spent <strong>{record.fields["Client Total Spent"] || "—"}</strong></span>{/^yes$/i.test(record.fields["Payment Verified"] || "") && <span title="Payment verified in source Sheet"><CheckCircle2 size={12} />Verified</span>}</div><div className={styles.cardFooter}><Status stage={stage} draft={entry.draft} />{jobAction(entry)}</div></article>;
         })}{!visible.length && <div className={styles.empty}><Inbox size={28} strokeWidth={1.3} /><h3>{search ? "No matching jobs" : bucket === "drafts" ? "Your proposals will live here" : bucket === "progress" ? "Nothing waiting on you" : "No jobs in this view"}</h3><p>{search ? "Try another title, skill, or country." : bucket === "drafts" ? "Create a proposal from an opportunity. Its draft, answers and files will stay attached to that job." : "Try a wider date range or another workflow tab."}</p>{bucket === "opportunities" && windowHours !== "all" && <button className={styles.textButton} onClick={() => setWindowHours("all")}>Show all available jobs<ChevronRight size={14} /></button>}</div>}</div>
         <div className={styles.listFooter}><span>Showing {visible.length} of {filtered.length}</span>{filtered.length > limit && <button className={styles.textButton} onClick={() => setLimit(value => value + 25)}>Load 25 more</button>}{selectedEntries.length > 0 && <button className={styles.textButton} onClick={() => setChecked([])}>Clear selection</button>}</div>
       </aside>
 
       <section ref={workspaceRef} tabIndex={-1} className={styles.jobWorkspace} aria-label="Selected job workspace">
-        {active ? <><div className={styles.detailHeader}><button className={styles.backButton} onClick={backToJobs}><ArrowLeft size={15} />Back to jobs</button><div className={styles.detailEyebrow}><span>JOB WORKSPACE</span><Status stage={active.stage} draft={active.draft} /></div><div className={styles.detailTitle}><h3>{active.record.fields["Job Title"] || "Untitled job"}</h3>{upworkJobKey(active.record.fields["Job URL"]) && <a className={styles.iconButton} href={active.record.fields["Job URL"]} target="_blank" rel="noopener noreferrer" aria-label="Open original Upwork job"><ArrowUpRight size={17} /></a>}</div><p className={styles.detailMeta}><strong>{profile}</strong><span>·</span>{active.record.fields["Job ID"] ? `Job ${active.record.fields["Job ID"]}` : "Saved job"}<span>·</span>{budgetLabel(active.record.fields)}</p></div>
+        {active ? <><div className={styles.detailHeader}><button className={styles.backButton} onClick={backToJobs}><ArrowLeft size={15} />Back to jobs</button><div className={styles.detailEyebrow}><span>{isManualJob(active.record) ? "MANUAL JOB · REUSABLE" : "JOB WORKSPACE"}</span><Status stage={active.stage} draft={active.draft} /></div><div className={styles.detailTitle}><h3>{active.record.fields["Job Title"] || "Untitled job"}</h3>{upworkJobKey(active.record.fields["Job URL"]) && <a className={styles.iconButton} href={active.record.fields["Job URL"]} target="_blank" rel="noopener noreferrer" aria-label="Open original Upwork job"><ArrowUpRight size={17} /></a>}</div><p className={styles.detailMeta}><strong>{profile}</strong><span>·</span>{active.record.fields["Job ID"] ? `Job ${active.record.fields["Job ID"]}` : "Saved job"}<span>·</span>{budgetLabel(active.record.fields)}</p>{isManualJob(active.record) && <p className={styles.manualHint}>Copy what you need before creating another manual job. Replacement deletes this job’s saved work for both profiles.</p>}</div>
           <nav className={styles.panelTabs} aria-label="Job workspace sections">{panes.map(item => <button key={item.id} aria-pressed={pane === item.id} disabled={item.needsDraft && !active.draft?.hasResult} onClick={() => { setPane(item.id); updateLocation(profile, active.record.recordId, item.id); }}>{item.label}{item.id === "proposal" && active.draft?.hasResult && <span className={styles.tabDot} />}</button>)}</nav>
           <div className={styles.detailBody}>
             <div hidden={pane !== "brief"}>
@@ -340,7 +357,35 @@ export function ApplyJobs({ sources, onUnsavedChange }: { sources: Source[]; onU
       </section>
     </div>
     <p className={styles.workspaceFootnote}><CheckCheck size={14} />Drafts are not applications. Review your profile, answers and attachments before submitting on Upwork.</p>
+    {manualForm && <ManualJobForm previous={manualForm.previous} onClose={() => setManualForm(undefined)} onCreated={manualCreated} />}
   </section>;
+}
+
+function ManualJobForm({ previous, onClose, onCreated }: { previous: UpworkKnowledgeRecord | null; onClose: () => void; onCreated: (record: UpworkKnowledgeRecord, replaced: boolean) => Promise<void> }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [title, setTitle] = useState(""), [url, setUrl] = useState(""), [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  useEffect(() => { const element = dialog.current; element?.showModal(); return () => element?.close(); }, []);
+  async function create() {
+    if (busy) return;
+    setBusy(true); setError("");
+    try {
+      const result = await requestJson("/api/integrations/manual-job", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, url, previousRecordId: previous?.recordId || null, replaceConfirmed: confirmed }) });
+      await onCreated(result.record, result.replaced);
+    } catch (error) { setError(error instanceof Error ? error.message : "Could not create the manual job."); setBusy(false); }
+  }
+  return <dialog ref={dialog} className={styles.manualDialog} aria-labelledby="manual-job-title" aria-describedby="manual-job-description" aria-busy={busy} onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+    <form onSubmit={event => { event.preventDefault(); void create(); }}>
+      <div className={styles.manualDialogHeader}><h2 id="manual-job-title">{previous ? "Replace manual job" : "Create manual job"}</h2><button type="button" className={styles.iconButton} disabled={busy} aria-label="Close manual job form" onClick={onClose}><X size={16} /></button></div>
+      <p id="manual-job-description">Use a job you found on Upwork immediately. Add its title and URL, then paste the full listing and choose projects in AI setup.</p>
+      <label>Job title<input name="title" required maxLength={200} value={title} disabled={busy} onChange={event => setTitle(event.target.value)} placeholder="For example: Full-stack developer for a SaaS app" /></label>
+      <label>Upwork job URL<input name="url" type="url" required maxLength={2000} value={url} disabled={busy} onChange={event => setUrl(event.target.value)} placeholder="https://www.upwork.com/jobs/~…" /></label>
+      <div className={styles.manualWarning}><strong>One shared reusable job</strong><p>{previous ? `Replacing “${previous.fields["Job Title"]}” permanently deletes its saved full listing, proposals, answers, notes, files, conversation and AI versions for both ZAIN and HASSAN. Copy anything you need first.` : "This job is shared across ZAIN and HASSAN. Creating another manual job later will replace it and delete all of its saved work. Copy your final proposal to Upwork before replacing it."}</p></div>
+      {previous && <label className={styles.manualConfirmation}><input type="checkbox" required checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} />I understand that the previous manual job and its saved work will be deleted for both profiles.</label>}
+      {error && <p role="alert" className={styles.editorError}>{error}</p>}
+      <div className={styles.manualActions}><button type="button" className={styles.secondaryButton} disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className={styles.primaryButton} disabled={busy || !title.trim() || !url.trim() || (!!previous && !confirmed)}>{busy ? <><LoaderCircle size={15} className={styles.spin} />Creating…</> : previous ? "Replace and open AI setup" : "Create and open AI setup"}</button></div>
+    </form>
+  </dialog>;
 }
 
 function DraftEditor({ link, pane, onPaneChange, projectSelection, inputDirty, onDirty, onSaved, onNotice }: { link: JobDraft; pane: Pane; onPaneChange: (pane: Pane) => void; projectSelection: ProjectSelection; inputDirty: boolean; onDirty: (value: boolean) => void; onSaved: () => Promise<void>; onNotice: (value: string) => void }) {
