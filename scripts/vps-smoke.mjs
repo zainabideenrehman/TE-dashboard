@@ -83,9 +83,8 @@ try {
   await check("/api/integrations/manual-job", 401, false, "POST", {});
   await check("/api/mcp", 401, false, "POST");
   const routines = await (await check("/api/integrations/routines", 200, true)).json();
-  // Invalid input must reach the authenticated handler without creating or
-  // replacing any real manual work during deployment verification.
-  await check("/api/integrations/manual-job", 400, true, "POST", {});
+  // Authenticated deployment probes stay read-only: the updater deliberately
+  // blocks unsafe methods while its drain marker is present.
   if (routines.manualJob !== null && (typeof routines.manualJob?.recordId !== "string" || !routines.manualJob.recordId.startsWith("manual-job:"))) throw Error("Manual job slot did not load correctly.");
   const cli = await (await check("/api/chat/status", 200, true)).json();
   await check("/api/chat/conversations", 200, true);
