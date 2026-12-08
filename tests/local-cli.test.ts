@@ -25,3 +25,18 @@ test("Codex JSONL thread IDs are persisted as CLI session IDs, separate from res
   assert.deepEqual(sessions, ["synthetic-codex-thread"]);
   assert.deepEqual(messages, ["Synthetic response"]);
 });
+
+test("job writing overrides model and reasoning on fresh and resumed Codex calls only", () => {
+  const options = { codex: { model: "gpt-6.2-sol", reasoningEffort: "ultra" as const } };
+  for (const cliSessionId of [null, "saved-thread"]) {
+    const session = { ...conversation, cliSessionId };
+    const spec = buildCli("chatgpt", session, [], options);
+    assert.equal(spec.args[spec.args.indexOf("--model") + 1], "gpt-6.2-sol");
+    assert.equal(spec.args[spec.args.indexOf("--config") + 1], 'model_reasoning_effort="ultra"');
+    assert.equal(spec.args[spec.args.indexOf("--sandbox") + 1], "read-only");
+    if (cliSessionId) assert.ok(spec.args.indexOf("--model") > spec.args.indexOf("resume"));
+    const chat = buildCli("chatgpt", session, []);
+    assert.ok(!chat.args.includes("--model") && !chat.args.includes("--config"));
+    assert.deepEqual(buildCli("claude", session, [], options), buildCli("claude", session, []));
+  }
+});

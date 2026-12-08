@@ -24,7 +24,11 @@ async function fixture(action: (f: { routine: string; jobFile: string; root: str
   const root = await mkdtemp(path.join(os.tmpdir(), "te-proposal-revision-"));
   process.env.PROPOSAL_KNOWLEDGE_DIR = root; process.env.CODEX_BIN = path.join(root, "cli.mjs"); process.env.LOCAL_CHAT_WORKSPACES = path.join(root, "workspaces"); process.env.LOCAL_CLI_CHAT_ENABLED = "true";
   delete process.env.VERCEL; delete process.env.PROPOSAL_RUN_TIMEOUT_MS;
-  const cli = async (code: string) => { await writeFile(process.env.CODEX_BIN!, `#!/usr/bin/env node\n${code}`); await chmod(process.env.CODEX_BIN!, 0o700); };
+  const cli = async (code: string) => {
+    const checkSettings = `const args=process.argv.slice(2);if(args[args.indexOf('--model')+1]!=='gpt-6.2-sol'||args[args.indexOf('--config')+1]!=='model_reasoning_effort="ultra"')throw Error('Proposal calls must use the approved model and Ultra reasoning');`;
+    await writeFile(process.env.CODEX_BIN!, `#!/usr/bin/env node\n${checkSettings}\n${code}`);
+    await chmod(process.env.CODEX_BIN!, 0o700);
+  };
   try {
     await cli(success("Original synthetic proposal"));
     const created = await CREATE(req({ profile: "ZAIN", records: [{ recordId: "synthetic-revision", kind: "relevant-jobs", source: { spreadsheetId: "synthetic", tab: "Relevant Jobs", row: 2 }, fields: { "Job ID": "123456789", "Job Title": "Synthetic Shopify checkout", "Required Skills": "Shopify checkout", "Job Type": "Fixed", "Budget Max": "500", "Job Description": "Fix Shopify checkout retries and duplicate orders with idempotent Stripe webhook processing and focused tests." }, issues: [] }] }));

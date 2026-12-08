@@ -108,7 +108,7 @@ export async function writeWithCli(options: { model: "chatgpt" | "claude"; title
   const session: WriterSession = options.session?.model === model ? { ...options.session } : { model, conversationId: crypto.randomUUID(), cliSessionId: null };
   await ensureConversationWorkspace(session.conversationId);
   const now = new Date().toISOString();
-  const { child } = spawnCli(model, { id: session.conversationId, title, model, cliSessionId: session.cliSessionId, createdAt: now, updatedAt: now }, [{ id: 0, conversationId: session.conversationId, role: "user", content: prompt, createdAt: now }]);
+  const { child } = spawnCli(model, { id: session.conversationId, title, model, cliSessionId: session.cliSessionId, createdAt: now, updatedAt: now }, [{ id: 0, conversationId: session.conversationId, role: "user", content: prompt, createdAt: now }], { codex: { model: "gpt-6.2-sol", reasoningEffort: "ultra" } });
   let output = "", stderr = "";
   child.stderr.on("data", chunk => { stderr = (stderr + String(chunk)).slice(-12_000); });
   const completion = new Promise<{ code: number | null; error?: Error }>(resolve => { child.once("close", code => resolve({ code })); child.once("error", error => resolve({ code: null, error })); });
@@ -122,7 +122,7 @@ export async function writeWithCli(options: { model: "chatgpt" | "claude"; title
     };
     cancel = () => stop("Proposal run cancelled.");
     const configured = Number(process.env.PROPOSAL_RUN_TIMEOUT_MS);
-    timer = setTimeout(() => stop("The proposal writer timed out. Your previous draft has been kept."), Number.isFinite(configured) && configured > 0 ? Math.min(Math.max(configured, 100), 900_000) : 180_000);
+    timer = setTimeout(() => stop("The proposal writer timed out. Your previous draft has been kept."), Number.isFinite(configured) && configured > 0 ? Math.min(Math.max(configured, 100), 900_000) : 900_000);
     signal.addEventListener("abort", cancel, { once: true }); if (signal.aborted) cancel();
   });
   try {

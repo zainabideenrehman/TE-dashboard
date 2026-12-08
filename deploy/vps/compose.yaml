@@ -21,6 +21,8 @@ services:
       LOCAL_CHAT_WORKSPACES: /app/workspaces
       PROPOSAL_KNOWLEDGE_DIR: /app/proposal-knowledge
       LOCAL_CLAUDE_ALLOW_TOOLS: "false"
+      # Ultra reasoning needs a longer deadline than the original 3 minutes.
+      PROPOSAL_RUN_TIMEOUT_MS: "900000"
       TE_DASHBOARD_DEPLOYMENT_LOCK: /app/.data/deployment-drain
     volumes:
       - ${TE_DASHBOARD_STATE_DIR}/data:/app/.data
